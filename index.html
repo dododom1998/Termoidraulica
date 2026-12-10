@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Disegna Impianto</title>
+<style>
+:root{--b:#d5dbe3;--bg:#f3f5f8;--p:#fff;--t:#1c2733;--a:#0b66c3;--h:38px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;font:14px system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:var(--t);background:var(--bg)}
+body{display:flex;flex-direction:column}
+body.touch{--h:48px;font-size:16px}
+button,select,input,textarea{font:inherit;color:inherit;background:#fff;border:1px solid var(--b);border-radius:7px}
+button{min-height:var(--h);padding:0 11px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--a)}
+button.on{background:var(--a);border-color:var(--a);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+select,input{height:var(--h);padding:0 8px}
+textarea{padding:8px;resize:vertical}
+#top{display:flex;gap:6px;padding:7px;background:var(--p);border-bottom:1px solid var(--b);flex-wrap:wrap;align-items:center;max-height:45vh;overflow:auto}
+.sep{width:1px;align-self:stretch;background:var(--b);margin:0 3px}
+.chk{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:var(--h)}
+.chk input{width:18px;height:18px}
+#main{flex:1;display:flex;min-height:0;position:relative}
+#left,#right{background:var(--p);overflow:auto;flex:none;-webkit-overflow-scrolling:touch}
+#left{width:230px;border-right:1px solid var(--b);padding:8px}
+#right{width:320px;border-left:1px solid var(--b);display:none}
+body.touch #left{width:250px}
+#stage{flex:1;position:relative;min-width:0;background:#fff}
+#svg{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#hint{position:absolute;left:8px;top:8px;right:8px;pointer-events:none;color:#51606f;font-size:13px}
+#hint span{background:#eef4fbee;padding:4px 9px;border-radius:6px;display:inline-block}
+#float{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px;background:#fff;padding:6px;border:1px solid var(--b);border-radius:11px;box-shadow:0 3px 14px #0002;max-width:96%;overflow:auto}
+#float:empty{display:none}
+h4{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#6a7785;margin:12px 0 6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.item{height:auto;padding:5px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;white-space:normal;line-height:1.15}
+body.touch .item{font-size:13px;padding:8px 2px}
+.item svg{width:46px;height:38px;pointer-events:none}
+#search{width:100%}
+#tabs{display:flex;position:sticky;top:0;background:var(--p);border-bottom:1px solid var(--b)}
+#tabs button{flex:1;border:0;border-radius:0}
+.pane{padding:10px}
+.pane label{display:block;font-size:12px;color:#5b6977;margin:9px 0 3px}
+.pane input,.pane select,.pane textarea{width:100%}
+.row{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.row>*{flex:1}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+td,th{border-bottom:1px solid var(--b);padding:5px 3px;text-align:left;vertical-align:top}
+td.q,th.q{text-align:right;white-space:nowrap}
+.muted{color:#6a7785;font-size:12.5px;line-height:1.45}
+.only-narrow{display:none}
+@media(max-width:1000px){
+ .only-narrow{display:inline-block}
+ #left,#right{position:absolute;top:0;bottom:0;z-index:5;box-shadow:0 0 20px #0003}
+ #left{display:none}
+ #left{left:0}#right{right:0;width:min(330px,92vw)}
+ #left.open{display:block}
+}
+#modal{position:fixed;inset:0;background:#0006;z-index:20;display:none;align-items:flex-start;justify-content:center;padding:12vh 16px}
+#modal.open{display:flex}
+#box{background:#fff;border-radius:12px;padding:16px;width:min(420px,100%);box-shadow:0 8px 30px #0004}
+#box textarea{width:100%;margin-top:10px}
+#box .row{justify-content:flex-end}#box .row>*{flex:0 0 auto}
+body.showR #right{display:block}
+</style>
+</head>
+<body>
+<div id="top">
+ <button class="only-narrow" id="bLeft">☰ Componenti</button>
+ <button data-tool="select" title="V">↖ Seleziona</button>
+ <button data-tool="pipe" title="T">╱ Tubo</button>
+ <select id="pType" title="Tipo di tubazione"></select>
+ <select id="pMat" title="Materiale"></select>
+ <select id="pDia" title="Diametro"></select>
+ <select id="angle" title="Angoli consentiti (Maiusc = libero)">
+  <option value="90">Angoli 90°</option><option value="45" selected>Angoli 45°</option><option value="15">Angoli 15°</option><option value="0">Angolo libero</option>
+ </select>
+ <button data-tool="wall" title="M">▭ Muro</button>
+ <select id="wThick" title="Spessore del muro"><option>Sottile</option><option selected>Medio</option><option>Spesso</option></select>
+ <button data-tool="text" title="S">A Testo</button>
+ <div class="sep"></div>
+ <button id="bUndo" title="Ctrl+Z">↶ Annulla</button>
+ <button id="bRedo" title="Ctrl+Y">↷ Ripristina</button>
+ <div class="sep"></div>
+ <button id="bOut">−</button><button id="bFit">Adatta</button><button id="bIn">+</button>
+ <div class="sep"></div>
+ <button id="bPng">⬇ Foto PNG</button>
+ <button id="bPdf">⬇ PDF</button>
+ <button id="bSave">💾 Salva progetto</button>
+ <button id="bOpen">📂 Apri</button>
+ <button id="bNew">Nuovo</button>
+ <input type="file" id="file" accept=".json,application/json" hidden>
+ <label class="chk"><input type="checkbox" id="touch"> Modalità tablet</label>
+ <button id="bRight" title="Apri o chiudi il pannello di destra">▤ Pannello</button>
+</div>
+<div id="main">
+ <aside id="left"><input id="search" placeholder="Cerca componente…"><div id="palette"></div></aside>
+ <div id="stage">
+  <svg id="svg" xmlns="http://www.w3.org/2000/svg">
+   <defs><pattern id="gp" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#e6ebf1" stroke-width="1"/></pattern></defs>
+   <g id="view"><rect id="bgGrid" x="-10000" y="-10000" width="20000" height="20000" fill="url(#gp)"/><g id="content"></g><g id="over"></g></g>
+  </svg>
+  <div id="hint"></div>
+  <div id="float"></div>
+ </div>
+ <aside id="right">
+  <div id="tabs"><button data-tab="prop">Proprietà</button><button data-tab="mat">Materiale</button><button data-tab="job">Cantiere</button><button id="bClose" title="Chiudi pannello" style="flex:0 0 auto">✕</button></div>
+  <div class="pane" id="pane"></div>
+ </aside>
+</div>
+
+<div id="modal"><div id="box"><div id="mMsg"></div><textarea id="mInput" rows="3"></textarea><div class="row"><button id="mNo">Annulla</button><button id="mOk" class="on">OK</button></div></div></div>
+
+<script>
+"use strict";
+/* ---------- CATALOGO TUBI ---------- */
+const PIPES={
+ gas:{n:"Gas",c:"#d99a00",m:["Rame","Acciaio zincato","Multistrato gas","Inox corrugato (CSST)","Polietilene (interrato)"]},
+ af:{n:"Acqua fredda",c:"#1678d2",m:["Multistrato","Rame","PEX","PPR","Acciaio zincato","Inox"]},
+ ac:{n:"Acqua calda",c:"#e0482e",m:["Multistrato","Rame","PEX","PPR","Inox"]},
+ ric:{n:"Ricircolo",c:"#a548b5",m:["Multistrato","Rame","PEX","PPR","Inox"]},
+ man:{n:"Mandata riscaldamento",c:"#b3122b",m:["Multistrato","Rame","PEX","Acciaio nero"]},
+ rit:{n:"Ritorno riscaldamento",c:"#4a4fc4",m:["Multistrato","Rame","PEX","Acciaio nero"],dash:"14 5"},
+ sca:{n:"Scarico",c:"#555f6b",m:["PP","PVC","PEAD"],w:7},
+ con:{n:"Condensa",c:"#1d9a76",m:["PVC","PP","Tubo flessibile"],dash:"6 5"},
+ frig:{n:"Linea frigorifera",c:"#00959f",m:["Rame frigorifero"]},
+ muro:{n:"Muro",c:"#9aa3ad",m:["Muro"],wall:true}
+};
+const DIAS={
+ "Rame":["Ø10","Ø12","Ø14","Ø15","Ø16","Ø18","Ø22","Ø28","Ø35","Ø42"],
+ "Rame frigorifero":['1/4"','3/8"','1/2"','5/8"','3/4"'],
+ "Multistrato":["16x2","20x2","26x3","32x3","40x3,5","50x4"],
+ "Multistrato gas":["16x2","20x2","26x3","32x3"],
+ "PEX":["16x2","17x2","20x2","25x2,3","32x2,9"],
+ "PPR":["Ø20","Ø25","Ø32","Ø40","Ø50","Ø63"],
+ "Polietilene (interrato)":["Ø25","Ø32","Ø40","Ø50","Ø63"],
+ "scarico":["Ø32","Ø40","Ø50","Ø75","Ø90","Ø100","Ø110","Ø125"],
+ "condensa":["Ø16","Ø20","Ø25","Ø32","Ø40"],
+ "filettato":['3/8"','1/2"','3/4"','1"','1"1/4','1"1/2','2"']
+};
+const WALLS={Sottile:10,Medio:18,Spesso:30};
+const isWall=pp=>!!PIPES[pp.type].wall;
+const diaList=(t,m)=>t==="muro"?Object.keys(WALLS):t==="sca"?DIAS.scarico:t==="con"?DIAS.condensa:DIAS[m]||DIAS.filettato;
+
+/* ---------- CATALOGO COMPONENTI ---------- */
+const S='stroke="#1c2733" stroke-width="2" fill="#fff" stroke-linejoin="round" stroke-linecap="round"';
+const R=(x,y,w,h,r=3,e="")=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" ${S} ${e}/>`;
+const C=(x,y,r,e="")=>`<circle cx="${x}" cy="${y}" r="${r}" ${S} ${e}/>`;
+const P=(d,e="")=>`<path d="${d}" ${S} ${e}/>`;
+const L=(d,c="#1c2733")=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"/>`;
+const Tx=(s,y=4,z=11,x=0)=>`<text x="${x}" y="${y}" font-family="Arial" font-size="${z}" font-weight="bold" text-anchor="middle" fill="#1c2733">${s}</text>`;
+const valve=P("M-14 -9L0 0L-14 9Z M14 -9L0 0L14 9Z");
+const stub=L("M-20 0H-14M14 0H20");
+const H=[[-20,0],[20,0]];
+const SZ=['1/2"','3/4"','1"','1"1/4','1"1/2','2"','3/8"'];
+const DEF={};
+function def(id,cat,n,w,h,ports,svg,o={}){DEF[id]={id,cat,n,w,h,ports,svg,...o}}
+const GEN="Generazione",VAL="Rubinetti e valvole",CTR="Regolazione",RAD="Riscaldamento",IMP="Impianto e trattamento",SAN="Sanitari ed elettrodomestici",RAC="Raccordi e accessori";
+
+def("caldaia",GEN,"Caldaia murale",80,100,[[-30,50],[-10,50],[10,50],[30,50],[0,-50]],R(-40,-50,80,100,8)+C(0,-8,18)+P("M0 4C-12-4-3-12 0-20C2-11 12-6 0 4Z",'style="fill:#ffb04d"')+R(-22,22,44,12)+Tx("CALDAIA",-33),{sz:["24 kW","28 kW","30 kW","35 kW"]});
+def("caldaiab",GEN,"Caldaia a basamento",90,110,[[-30,55],[-10,55],[10,55],[30,55],[0,-55]],R(-45,-55,90,110,4)+R(-30,-5,60,45)+P("M0 32C-14 22-4 12 0 3C3 14 14 20 0 32Z",'style="fill:#ffb04d"')+Tx("CALDAIA",-28),{sz:["35 kW","50 kW","80 kW","100 kW"]});
+def("scaldabagno",GEN,"Scaldabagno a gas",60,80,[[-20,40],[0,40],[20,40],[0,-40]],R(-30,-40,60,80,6)+P("M0 22C-14 12-4 4 0-6C3 5 14 10 0 22Z",'style="fill:#ffb04d"')+Tx("SCALDA",-20),{sz:["11 L","14 L","17 L"]});
+def("boilere",GEN,"Boiler elettrico",60,90,[[-20,50],[20,50]],R(-30,-45,60,90,22)+L("M-20 45V50M20 45V50")+P("M4-18L-9 5H0L-4 22L11-4H1Z",'style="fill:#ffd84d"')+Tx("BOILER",36,10),{sz:["30 L","50 L","80 L","100 L"]});
+def("accumulo",GEN,"Bollitore / accumulo",70,110,[[-40,-30],[-40,30],[40,-30],[40,30],[0,60]],R(-30,-55,60,110,24)+L("M-40-30H-30M-40 30H-30M30-30H40M30 30H40M0 55V60")+L("M-18-22L18-12L-18-2L18 8L-18 18L18 28","#e0482e")+Tx("ACC.",-36),{sz:["100 L","150 L","200 L","300 L","500 L"]});
+def("pdc",GEN,"Pompa di calore",100,70,[[-30,40],[-10,40],[10,40],[30,40]],R(-50,-35,100,70,6)+L("M-30 35V40M-10 35V40M10 35V40M30 35V40")+C(-14,0,25)+L("M-14-20V20M-34 0H6M-28-14L0 14M-28 14L0-14")+Tx("PdC",4,13,30),{sz:["6 kW","8 kW","11 kW","14 kW","16 kW"]});
+def("clima",GEN,"Unità split interna",100,34,[[30,20],[10,20]],R(-50,-17,100,34,12)+L("M-40 6H40M10 17V20M30 17V20")+Tx("SPLIT",0),{sz:["9000 BTU","12000 BTU","18000 BTU","24000 BTU"]});
+def("fumi",GEN,"Scarico fumi / camino",30,60,[[0,30]],R(-8,-22,16,52,1)+P("M-16-22L0-32L16-22Z"),{sz:["Ø60/100","Ø80","Ø80/125","Ø100"]});
+
+def("valvola",VAL,"Valvola a sfera",40,30,H,stub+valve+L("M0 0V-14H12","#c0261a"),{in:1,sz:SZ});
+def("rubgas",VAL,"Rubinetto gas",40,30,H,stub+valve.replace('fill="#fff"','fill="#ffd45c"')+L("M0 0V-12M-8-12H8","#b78100")+Tx("G",19,10),{in:1,sz:SZ});
+def("arresto",VAL,"Rubinetto d'arresto",40,30,H,stub+valve+L("M0 0V-12")+C(0,-14,5),{in:1,sz:SZ});
+def("sottolavabo",VAL,"Rubinetto sottolavabo",30,30,[[-20,0],[0,20]],L("M-20 0H-8M0 8V20")+C(0,0,9)+L("M9 0H16M16-6V6"),{sz:['1/2" - 3/8"']});
+def("ritegno",VAL,"Valvola di non ritorno",40,26,H,stub+P("M-14-9L8 0L-14 9Z")+L("M10-10V10"),{in:1,sz:SZ});
+def("sicurezza",VAL,"Valvola di sicurezza",30,40,[[0,20]],L("M0 12V20")+P("M-9 12L0 0L9 12Z M14-9L0 0L14 9Z")+L("M0 0L-5-5L5-9L-5-13L5-17"),{sz:["1/2\" 3 bar","1/2\" 6 bar","3/4\" 8 bar"]});
+def("riduttore",VAL,"Riduttore di pressione",40,34,H,stub+valve+P("M-8-5C-8-20 8-20 8-5Z")+Tx("R",-8,9),{in:1,sz:SZ});
+def("miscel",VAL,"Valvola miscelatrice",40,40,[[-20,0],[20,0],[0,20]],stub+valve+P("M-9 14L0 0L9 14Z")+L("M0 14V20")+Tx("M",-8),{sz:SZ});
+def("tre",VAL,"Valvola deviatrice 3 vie",40,40,[[-20,0],[20,0],[0,20]],stub+valve+P("M-9 14L0 0L9 14Z")+L("M0 14V20M0 0V-10")+R(-8,-22,16,12)+Tx("3V",-13,9),{sz:SZ});
+def("zona",VAL,"Valvola di zona",40,40,H,stub+valve+L("M0 0V-10")+R(-9,-24,18,14)+Tx("M",-13),{in:1,sz:SZ});
+def("termost",VAL,"Valvola termostatica",30,30,H,stub+valve+L("M0 0V-9")+C(0,-14,7,'style="fill:#dfe8f2"')+Tx("T",-11,9),{in:1,sz:['3/8"','1/2"','3/4"']});
+def("detentore",VAL,"Detentore",30,26,H,stub+valve+R(-5,-13,10,8)+L("M0 0V-5"),{in:1,sz:['3/8"','1/2"','3/4"']});
+def("sfiato",VAL,"Valvola sfogo aria",24,40,[[0,20]],L("M0 12V20")+R(-9,-8,18,20,8)+L("M0-8V-15M-5-15H5"),{sz:['3/8"','1/2"']});
+def("scaricoimp",VAL,"Rubinetto di scarico / carico",34,34,[[-20,0]],L("M-20 0H-12")+C(-2,0,10)+L("M8 0H14V12M-2-10V-16M-9-16H5"),{sz:['1/2"','3/4"']});
+
+def("termostato",CTR,"Termostato ambiente",40,40,[],R(-20,-20,40,40,7)+C(0,0,12)+Tx("°C",4,10),{sz:["On/Off","Wireless","Smart WiFi"]});
+def("crono",CTR,"Cronotermostato",56,40,[],R(-28,-20,56,40,6)+R(-20,-13,40,18,2,'style="fill:#cfeadb"')+Tx("21.0°",1,12)+C(-8,13,3)+C(8,13,3),{sz:["Settimanale","Wireless","Smart WiFi"]});
+def("sonda",CTR,"Sonda esterna",30,30,[],C(0,0,14)+Tx("SE"),{sz:["Standard"]});
+def("sondat",CTR,"Sonda di temperatura",26,40,[[0,20]],L("M0 8V20")+C(0,-4,12)+Tx("ST",0,10),{sz:["Standard"]});
+def("centralina",CTR,"Centralina di zona",60,40,[],R(-30,-20,60,40,4)+Tx("CTRL",4),{sz:["2 zone","4 zone","8 zone"]});
+def("manometro",CTR,"Manometro",28,40,[[0,20]],L("M0 12V20")+C(0,-2,14)+L("M0-2L7-9"),{sz:["0-4 bar","0-6 bar","0-10 bar"]});
+def("termometro",CTR,"Termometro",24,40,[[0,20]],L("M0 10V20")+C(0,-2,12)+Tx("t°",2,10),{sz:["0-80 °C","0-120 °C"]});
+
+function radiator(n){let s="";for(let i=0;i<6;i++)s+=R(-42+i*14,-30,13,60,6);return s}
+def("termosifone",RAD,"Termosifone",90,60,[[-50,-20],[-50,20],[50,-20],[50,20]],L("M-50-20H-42M-50 20H-42M41-20H50M41 20H50")+radiator(),{sz:["Alluminio h600","Alluminio h700","Alluminio h800","Acciaio","Ghisa"],el:10});
+def("arredo",RAD,"Termoarredo bagno",50,100,[[-20,60],[20,60]],L("M-20-50V60M20-50V60")+[-42,-28,-14,6,20,34].map(y=>L(`M-20 ${y}H20`)).join(""),{sz:["h 800 x 450","h 1200 x 500","h 1500 x 500","h 1800 x 500","Elettrico"]});
+def("fancoil",RAD,"Ventilconvettore",90,50,[[-20,30],[20,30]],R(-45,-25,90,50,6)+L("M-20 25V30M20 25V30M-34-12H34M-34-4H34")+Tx("FANCOIL",15,10),{sz:["1 kW","2 kW","3 kW","4 kW"]});
+function manifold(n){const w=n*20+20,pts=[[-w/2-10,0]];let s=R(-w/2,-10,w,20,8)+L(`M${-w/2-10} 0H${-w/2}`);for(let i=0;i<n;i++){const x=-w/2+20+i*20;pts.push([x,20]);s+=L(`M${x} 10V20`)+C(x,0,4)}return{w,pts,s}}
+{const m=manifold(6);def("collettore",RAD,"Collettore",m.w,24,m.pts,m.s,{sz:["Mandata","Ritorno","Sanitario freddo","Sanitario caldo"],ways:6})}
+def("radiante",RAD,"Pannello radiante (circuito)",100,70,[[-30,40],[30,40]],R(-50,-35,100,70,3)+L("M-30 40V-24H-15V24H0V-24H15V24H30V40","#e0482e"),{sz:["Passo 10","Passo 15","Passo 20"]});
+
+def("pompa",IMP,"Circolatore / pompa",40,40,H,L("M-20 0H-15M15 0H20")+C(0,0,15)+P("M-7-12L15 0L-7 12Z"),{in:1,sz:["25-40","25-60","32-80","Ricircolo"]});
+def("vaso",IMP,"Vaso di espansione",40,60,[[0,-30]],L("M0-30V-22")+R(-19,-22,38,52,18)+L("M-19 4H19")+Tx("VE",20),{sz:["8 L","12 L","18 L","24 L","50 L"]});
+def("separatore",IMP,"Separatore idraulico",40,90,[[-30,-30],[-30,30],[30,-30],[30,30]],L("M-30-30H-14M-30 30H-14M14-30H30M14 30H30")+R(-14,-45,28,90,12)+Tx("SEP"),{sz:SZ});
+def("defang",IMP,"Defangatore magnetico",40,36,H,stub+R(-14,-10,28,28,9)+Tx("DF",9,10),{in:1,sz:SZ});
+def("filtro",IMP,"Filtro a Y",40,32,H,stub+R(-14,-8,28,16)+P("M-4 8L8 20L15 13L6 8Z"),{in:1,sz:SZ});
+def("addolcitore",IMP,"Addolcitore",50,70,H.map(p=>[p[0]*1.5,-20]),L("M-30-20H-20M20-20H30")+R(-20,-35,40,70,10)+Tx("ADD",6),{sz:["8 L","15 L","25 L"]});
+def("dosatore",IMP,"Dosatore polifosfati",40,44,H,stub+R(-12,-8,24,34,8)+Tx("PF",14,10),{in:1,sz:SZ});
+def("contagas",IMP,"Contatore gas",60,50,[[-40,0],[40,0]],L("M-40 0H-30M30 0H40")+R(-30,-25,60,50,6,'style="fill:#fff3c4"')+R(-19,-15,38,14,1)+Tx("GAS",16),{sz:["G4","G6","G10","G16"]});
+def("contaacqua",IMP,"Contatore acqua",40,40,H,L("M-20 0H-16M16 0H20")+C(0,0,16,'style="fill:#dcecff"')+Tx("m³"),{in:1,sz:SZ});
+
+const sani=(id,n,w,h,svg,sz,ports=[[-10,-h/2-10],[10,-h/2-10],[0,h/2+10]])=>{const stubs=ports.map(([x,y])=>L(`M${x} ${y}V${y<0?-h/2:h/2}`)).join("");def(id,SAN,n,w,h,ports,stubs+svg,{sz})};
+sani("lavabo","Lavabo",60,40,P("M-30-20H30V0C30 28-30 28-30 0Z")+C(0,2,4),["Sospeso","Con mobile","Con colonna"]);
+sani("lavello","Lavello cucina",90,40,R(-45,-20,90,40,5)+R(-38,-13,32,26,6)+R(6,-13,32,26,6),["1 vasca","2 vasche"]);
+sani("wc","WC / cassetta",40,60,R(-20,-30,40,18,3)+`<ellipse cx="0" cy="9" rx="17" ry="21" ${S}/>`,["A terra","Sospeso con incasso"],[[-10,-40],[0,40]]);
+sani("bidet","Bidet",40,50,`<ellipse cx="0" cy="0" rx="18" ry="25" ${S}/>`+C(0,6,4),["A terra","Sospeso"],[[-10,-40],[10,-40],[0,40]]);
+sani("doccia","Doccia",60,60,R(-30,-30,60,60,3)+L("M-30-30L30 30M30-30L-30 30")+C(0,0,7),["70x90","80x80","80x120","Walk-in"]);
+sani("vasca","Vasca",110,60,R(-55,-30,110,60,8)+R(-46,-21,92,42,20)+C(32,0,4),["160x70","170x70","180x80"]);
+sani("lavatrice","Lavatrice",50,60,R(-25,-30,50,60,5)+C(0,6,16)+Tx("LAV",-16,10),["Attacco standard"]);
+sani("lavast","Lavastoviglie",50,60,R(-25,-30,50,60,5)+L("M-25-14H25")+Tx("LVST",12),["Attacco standard"]);
+def("cucina",SAN,"Piano cottura gas",70,50,[[0,40]],L("M0 25V40")+R(-35,-25,70,50,6)+C(-17,-10,8)+C(17,-10,8)+C(-17,11,8)+C(17,11,8),{sz:["4 fuochi","5 fuochi"]});
+
+def("transizione",RAC,"Giunto di transizione",44,26,[[-30,0],[30,0]],L("M-30 0H-22M22 0H30")+R(-22,-11,22,22,3,'style="fill:#ffd45c"')+R(0,-8,22,16,2,'style="fill:#c9d1da"')+L("M-16-11V11M-8-11V11")+Tx("PE",24,9,-11)+Tx("MET",24,9,13),{in:1,sz:["PE Ø25 - metallo 3/4\"","PE Ø32 - metallo 1\"","PE Ø40 - metallo 1\"1/4","PE Ø50 - metallo 1\"1/2","PE Ø63 - metallo 2\""]});
+def("tappo",RAC,"Tappo",20,24,[[-10,0]],L("M-10 0H0")+R(0,-10,8,20,2),{sz:SZ});
+def("riduzione",RAC,"Riduzione",40,22,H,stub+P("M-14-10L14-5V5L-14 10Z"),{in:1,sz:['3/4" x 1/2"','1" x 3/4"','1"1/4 x 1"',"20x2 - 16x2","26x3 - 20x2"]});
+def("manicotto",RAC,"Manicotto / bocchettone",30,18,H,stub+R(-14,-7,28,14,2)+L("M-6-7V7M6-7V7"),{in:1,sz:SZ});
+def("giunto",RAC,"Giunto dielettrico",30,24,H,stub+R(-14,-9,10,18,1)+R(4,-9,10,18,1)+L("M0-12V12"),{in:1,sz:SZ});
+def("flessibile",RAC,"Flessibile",40,20,H,L("M-20 0Q-15-12-10 0T0 0T10 0T20 0"),{sz:['1/2" 30 cm','1/2" 50 cm','3/4" 50 cm',"Gas 1/2\" 100 cm"]});
+def("sifone",RAC,"Sifone",40,40,[[-10,-20],[20,0]],L("M-10-20V8Q-10 18 0 18T10 8V0H20"),{sz:["Ø32","Ø40","Ø50","Condensa"]});
+def("pozzetto",RAC,"Pozzetto / piletta",40,40,[[-30,0],[30,0]],L("M-30 0H-18M18 0H30")+R(-18,-18,36,36,2)+L("M-12-12L12 12M12-12L-12 12"),{sz:["10x10","20x20","30x30","40x40"]});
+
+def("cappa",SAN,"Cappa piano cottura",90,56,[[0,-40]],L("M0-28V-40")+P("M-12-28H12V-4L45 18V28H-45V18L-12-4Z")+L("M-45 18H45")+Tx("CAPPA",14,10),{sz:["60 cm aspirante","90 cm aspirante","60 cm filtrante","90 cm filtrante"]});
+
+/* ---------- STATO ---------- */
+const KEY="disegnaImpianto.v1";
+const blank=()=>({items:[],pipes:[],texts:[],extra:[],job:{cliente:"",indirizzo:"",data:new Date().toLocaleDateString("it-IT"),note:""},cfg:{scale:0.2,waste:10,showAng:true,showLen:false},seq:1});
+let st=blank(),hist=[],redoStack=[],tool="select",place=null,sel=null,draft=null,mouse=null,tab="mat",view={x:60,y:60,k:1};
+const $=id=>document.getElementById(id),svg=$("svg");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+let last=JSON.stringify(st);
+function persist(){try{localStorage.setItem(KEY,last)}catch(e){}}
+function commit(){const now=JSON.stringify(st);if(now===last)return;hist.push(last);if(hist.length>200)hist.shift();redoStack=[];last=now;persist();refresh()}
+function restore(from,to){if(draft){if(from===hist){draft.pts.pop();if(!draft.pts.length)draft=null;render();return}draft=null}if(!from.length)return;to.push(last);last=from.pop();st=JSON.parse(last);sel=null;persist();refresh()}
+const undo=()=>restore(hist,redoStack),redo=()=>restore(redoStack,hist);
+
+/* ---------- FINESTRE ---------- */
+let mDone=null;
+function ask(msg,{input=false,value="",cancel=true}={}){
+ $("mMsg").textContent=msg;$("mInput").hidden=!input;$("mInput").value=value;$("mNo").hidden=!cancel;$("modal").classList.add("open");
+ (input?$("mInput"):$("mOk")).focus();
+ return new Promise(r=>mDone=ok=>{mDone=null;$("modal").classList.remove("open");document.activeElement.blur();r(ok?(input?$("mInput").value:true):null)});
+}
+const warn=msg=>ask(msg,{cancel:false});
+$("mOk").onclick=()=>mDone&&mDone(true);$("mNo").onclick=()=>mDone&&mDone(false);
+async function writeText(p){
+ const s=await ask("Testo da inserire (Maiusc+Invio per andare a capo):",{input:true});
+ if(!s||!s.trim())return;
+ const t={id:"t"+st.seq++,x:grid(p[0]),y:grid(p[1]),s:s.trim(),size:16,color:"#1c2733"};st.texts.push(t);commit();setTool("select");sel=t.id;tab="prop";refresh();
+}
+async function editText(t){
+ const s=await ask("Modifica il testo:",{input:true,value:t.s});
+ const o=find(t.id);if(o&&s&&s.trim()){o.s=s.trim();commit()}
+}
+
+/* ---------- GEOMETRIA ---------- */
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const same=(a,b)=>dist(a,b)<1.5;
+const touch=()=>document.body.classList.contains("touch");
+const tol=()=>(touch()?22:11)/view.k;
+function itemDef(it){const d=DEF[it.t];if(it.t==="collettore"){const m=manifold(Math.min(16,Math.max(2,+it.ways||6)));return{...d,w:m.w,ports:m.pts,svg:m.s}}return d}
+function rot(p,a){const r=a*Math.PI/180,c=Math.cos(r),s=Math.sin(r);return[p[0]*c-p[1]*s,p[0]*s+p[1]*c]}
+const ports=it=>itemDef(it).ports.map(p=>{const q=rot(p,it.r||0);return[Math.round((it.x+q[0])*100)/100,Math.round((it.y+q[1])*100)/100]});
+function nearSeg(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;if(!l)return{d:dist(p,a),q:a,t:0};const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)),q=[a[0]+t*dx,a[1]+t*dy];return{d:dist(p,q),q,t}}
+function closestOnPipes(p,max,wall=false){let best=null;for(const pp of st.pipes.filter(o=>isWall(o)===wall))for(let i=1;i<pp.pts.length;i++){const n=nearSeg(p,pp.pts[i-1],pp.pts[i]);if(n.d<=max&&(!best||n.d<best.d))best={...n,pipe:pp,i,ang:Math.atan2(pp.pts[i][1]-pp.pts[i-1][1],pp.pts[i][0]-pp.pts[i-1][0])*180/Math.PI}}return best}
+const grid=v=>Math.round(v/10)*10;
+/* aggancio: attacco componente > vertice tubo > tratto tubo > griglia/angolo */
+function snap(p,prev,free,wall=false){
+ let best=null,bd=tol()*1.3;
+ if(!wall)for(const it of st.items)for(const q of ports(it)){const d=dist(p,q);if(d<bd){bd=d;best={p:q,kind:"port"}}}
+ if(best)return best;
+ bd=tol();
+ for(const pp of st.pipes.filter(o=>isWall(o)===wall))for(const q of pp.pts){const d=dist(p,q);if(d<bd){bd=d;best={p:q.slice(),kind:"vertex"}}}
+ if(best)return best;
+ const step=free?0:+$("angle").value;
+ const s=closestOnPipes(p,tol(),wall);
+ if(prev&&step){
+  const a=Math.round(Math.atan2(p[1]-prev[1],p[0]-prev[0])*180/Math.PI/step)*step*Math.PI/180;
+  const u=[Math.cos(a),Math.sin(a)];
+  if(s){ /* intersezione tra la direzione vincolata e il tubo vicino */
+   const A=s.pipe.pts[s.i-1],B=s.pipe.pts[s.i],v=[B[0]-A[0],B[1]-A[1]],den=u[0]*v[1]-u[1]*v[0];
+   if(Math.abs(den)>1e-6){const t=((A[0]-prev[0])*v[1]-(A[1]-prev[1])*v[0])/den,q=[prev[0]+u[0]*t,prev[1]+u[1]*t];if(t>1&&nearSeg(q,A,B).d<.5&&dist(q,p)<tol()*2)return{p:q,kind:"seg"}}
+  }
+  const len=Math.max(0,grid((p[0]-prev[0])*u[0]+(p[1]-prev[1])*u[1]));
+  return{p:[Math.round((prev[0]+u[0]*len)*100)/100,Math.round((prev[1]+u[1]*len)*100)/100],kind:"grid"};
+ }
+ if(s)return{p:s.q,kind:"seg"};
+ return{p:[grid(p[0]),grid(p[1])],kind:"grid"};
+}
+const defl=(a,b,c)=>{let x=Math.atan2(c[1]-b[1],c[0]-b[0])-Math.atan2(b[1]-a[1],b[0]-a[0]);x=Math.abs(x*180/Math.PI)%360;return Math.round(x>180?360-x:x)};
+const pixLen=pp=>pp.pts.reduce((s,p,i)=>i?s+dist(pp.pts[i-1],p):0,0);
+const meters=pp=>pp.len!==""&&pp.len!=null&&+pp.len>=0?+pp.len:pixLen(pp)/20*st.cfg.scale;
+const fmt=n=>(Math.round(n*100)/100).toLocaleString("it-IT");
+
+/* ---------- ANALISI RACCORDI ---------- */
+function joints(){
+ const out=[],pts=st.items.flatMap(ports),done=[];
+ const label=pp=>`${pp.mat} ${pp.dia} (${PIPES[pp.type].n})`;
+ for(const pp of st.pipes.filter(o=>!isWall(o))){
+  for(let i=1;i<pp.pts.length-1;i++){const a=defl(pp.pts[i-1],pp.pts[i],pp.pts[i+1]);if(a>2)out.push({k:`Curva ${a}°`,d:label(pp),p:pp.pts[i],a})}
+ }
+ for(const pp of st.pipes.filter(o=>!isWall(o)))for(const end of [0,pp.pts.length-1]){
+  const p=pp.pts[end];
+  if(pts.some(q=>same(p,q))){out.push({k:"Raccordo di attacco",d:label(pp),p});continue}
+  if(done.some(q=>same(p,q)))continue;done.push(p);
+  const ends=[],through=[];
+  for(const o of st.pipes){
+   if(o.type!==pp.type)continue;
+   const L1=o.pts.length-1;let isEnd=false;
+   for(const e of [0,L1])if(same(o.pts[e],p)){ends.push({o,next:o.pts[e?e-1:1]});isEnd=true}
+   if(!isEnd)for(let i=1;i<o.pts.length;i++)if(nearSeg(p,o.pts[i-1],o.pts[i]).d<1.5){through.push(o);break}
+  }
+  const n=ends.length+through.length*2;
+  const dias=[...new Set([...through,...ends.map(e=>e.o)].map(o=>o.dia))].join(" x ");
+  const d=`${pp.mat} ${dias} (${PIPES[pp.type].n})`;
+  if(n>=4)out.push({k:"Raccordo a croce",d,p,dot:1});
+  else if(n===3){
+   if(through.length){const o=through[0];const j=o.pts.findIndex(q=>same(q,p));if(j>0&&j<o.pts.length-1){const k=out.findIndex(x=>x.a&&same(x.p,p));if(k>=0)out.splice(k,1)}}
+   out.push({k:"Raccordo a T",d,p,dot:1})}
+  else if(n===2&&ends.length===2){const a=defl(ends[0].next,p,ends[1].next);out.push(a>2?{k:`Curva ${a}°`,d,p,a}:{k:"Manicotto di giunzione",d,p,dot:1})}
+ }
+ return out;
+}
+function materials(){
+ const map=new Map();
+ const add=(cat,n,det,q,u="pz")=>{const k=cat+"|"+n+"|"+det+"|"+u;const r=map.get(k)||{cat,n,det,q:0,u};r.q+=q;map.set(k,r)};
+ for(const it of st.items){const d=DEF[it.t];let det=it.size||"";if(d.el)det+=` - ${it.el} elementi`;if(d.ways)det+=` - ${it.ways} vie`;if(it.note)det+=` - ${it.note}`;add(d.cat,d.n,det,1)}
+ for(const pp of st.pipes.filter(o=>!isWall(o)))add("Tubazioni",`Tubo ${PIPES[pp.type].n.toLowerCase()}`,`${pp.mat} ${pp.dia}`,meters(pp),"m");
+ for(const j of joints())add("Raccordi e curve",j.k,j.d,1);
+ for(const x of st.extra)add("Voci aggiunte",x.n,"",+x.q||0,x.u||"pz");
+ const w=1+(+st.cfg.waste||0)/100;
+ const rows=[...map.values()].map(r=>({...r,q:r.cat==="Tubazioni"?Math.ceil(r.q*w*10)/10:Math.round(r.q*100)/100}));
+ const order=[GEN,VAL,CTR,RAD,IMP,SAN,RAC,"Tubazioni","Raccordi e curve","Voci aggiunte"];
+ return rows.sort((a,b)=>order.indexOf(a.cat)-order.indexOf(b.cat)||a.n.localeCompare(b.n,"it"));
+}
+
+/* ---------- DISEGNO ---------- */
+const txt=(x,y,s,z=11,c="#1c2733",extra="")=>`<text x="${x}" y="${y}" font-family="Arial" font-size="${z}" fill="${c}" stroke="#fff" stroke-width="3" paint-order="stroke" ${extra}>${esc(s)}</text>`;
+function pathD(pts){ /* spigoli arrotondati */
+ let d=`M${pts[0]}`;
+ for(let i=1;i<pts.length-1;i++){const a=pts[i-1],b=pts[i],c=pts[i+1],l1=dist(a,b),l2=dist(b,c),r=Math.min(8,l1/2,l2/2);
+  if(!l1||!l2)continue;d+=`L${b[0]+(a[0]-b[0])*r/l1},${b[1]+(a[1]-b[1])*r/l1}Q${b} ${b[0]+(c[0]-b[0])*r/l2},${b[1]+(c[1]-b[1])*r/l2}`}
+ return d+`L${pts[pts.length-1]}`;
+}
+function pipeSvg(pp){const t=PIPES[pp.type];if(t.wall)return`<path d="M${pp.pts.join("L")}" fill="none" stroke="${t.c}" stroke-width="${WALLS[pp.dia]||18}" stroke-linecap="square" stroke-linejoin="miter"/>`;return`<path d="${pathD(pp.pts)}" fill="none" stroke="${t.c}" stroke-width="${t.w||4.5}" stroke-linecap="round" stroke-linejoin="round" ${t.dash?`stroke-dasharray="${t.dash}"`:""}/>`}
+function itemSvg(it){
+ const d=itemDef(it),r=it.r||0,a=r*Math.PI/180,hh=Math.abs(d.w/2*Math.sin(a))+Math.abs(d.h/2*Math.cos(a));
+ let cap=it.label||"";
+ if(!cap&&it.t==="termosifone")cap=`${it.el} el.`;
+ return`<g data-id="${it.id}"><g transform="translate(${it.x} ${it.y}) rotate(${r})"><rect x="${-d.w/2}" y="${-d.h/2}" width="${d.w}" height="${d.h}" fill="transparent"/>${d.svg}</g>${cap?txt(it.x,it.y+hh+16,cap,11,"#1c2733",'text-anchor="middle"'):""}</g>`;
+}
+function textSvg(t){return`<g data-id="${t.id}">${String(t.s).split("\n").map((l,i)=>txt(t.x,t.y+i*t.size*1.25,l,t.size,t.color,'font-weight="bold"')).join("")}</g>`}
+function drawingSvg(){
+ let s=[...st.pipes].sort((a,b)=>isWall(b)-isWall(a)).map(pp=>`<g data-id="${pp.id}">${pipeSvg(pp)}<path d="${pathD(pp.pts)}" fill="none" stroke="transparent" stroke-width="${Math.max(touch()?28:14,isWall(pp)?WALLS[pp.dia]||18:0)}" data-ui="1"/></g>`).join("");
+ const js=joints();
+ for(const j of js)if(j.dot)s+=`<circle cx="${j.p[0]}" cy="${j.p[1]}" r="5" fill="#1c2733"/>`;
+ s+=st.items.map(itemSvg).join("");
+ if(st.cfg.showAng)for(const j of js)if(j.a)s+=txt(j.p[0]+6,j.p[1]-7,j.a+"°",10,"#4b5866");
+ if(st.cfg.showLen)for(const pp of st.pipes){let bi=1;for(let i=2;i<pp.pts.length;i++)if(dist(pp.pts[i-1],pp.pts[i])>dist(pp.pts[bi-1],pp.pts[bi]))bi=i;const a=pp.pts[bi-1],b=pp.pts[bi];s+=txt((a[0]+b[0])/2+5,(a[1]+b[1])/2-6,isWall(pp)?`${fmt(meters(pp))} m`:`${pp.dia} · ${fmt(meters(pp))} m`,10,PIPES[pp.type].c)}
+ s+=st.texts.map(textSvg).join("");
+ return s;
+}
+const find=id=>st.items.find(o=>o.id===id)||st.pipes.find(o=>o.id===id)||st.texts.find(o=>o.id===id);
+const kind=o=>o.pts?"pipe":o.s!==undefined?"text":"item";
+function render(){
+ $("content").innerHTML=drawingSvg();
+ $("view").setAttribute("transform",`translate(${view.x} ${view.y}) scale(${view.k})`);
+ overlay();
+}
+function overlay(){
+ let s="";const k=view.k,hr=(touch()?11:6)/k;
+ if(tool==="pipe"||place)for(const it of st.items)for(const p of ports(it))s+=`<circle cx="${p[0]}" cy="${p[1]}" r="${4/k}" fill="#fff" stroke="#0b66c3" stroke-width="${1.5/k}"/>`;
+ const o=sel&&find(sel);
+ if(o){
+  if(kind(o)==="pipe"){
+   s+=`<path d="${pathD(o.pts)}" fill="none" stroke="#0b66c3" stroke-width="${12}" opacity=".25"/>`;
+   for(let i=1;i<o.pts.length;i++)s+=`<circle data-mid="${i}" cx="${(o.pts[i-1][0]+o.pts[i][0])/2}" cy="${(o.pts[i-1][1]+o.pts[i][1])/2}" r="${hr*.75}" fill="#0b66c3" opacity=".5"/>`;
+   o.pts.forEach((p,i)=>s+=`<circle data-v="${i}" cx="${p[0]}" cy="${p[1]}" r="${hr}" fill="#fff" stroke="#0b66c3" stroke-width="${2/k}"/>`);
+  }else{
+   const el=$("content").querySelector(`[data-id="${o.id}"]`);
+   if(el){const b=el.getBBox();s+=`<rect x="${b.x-6}" y="${b.y-6}" width="${b.width+12}" height="${b.height+12}" fill="none" stroke="#0b66c3" stroke-width="${1.5/k}" stroke-dasharray="${6/k}" pointer-events="none"/>`}
+  }
+ }
+ if(draft){
+  const pts=draft.pts.slice(),prev=pts[pts.length-1];
+  if(mouse&&!same(mouse.p,prev))pts.push(mouse.p);
+  if(pts.length>1)s+=`<g opacity=".75" pointer-events="none">${pipeSvg({...draft,pts})}</g>`;
+  draft.pts.forEach(p=>s+=`<circle cx="${p[0]}" cy="${p[1]}" r="${4/k}" fill="#0b66c3"/>`);
+  if(mouse&&pts.length>draft.pts.length){const a=draft.pts.length>1?defl(draft.pts[draft.pts.length-2],prev,mouse.p):null;s+=txt(mouse.p[0]+12/k,mouse.p[1]-12/k,`${fmt(dist(prev,mouse.p)/20*st.cfg.scale)} m${a?` · curva ${a}°`:""}`,12/k,"#0b66c3")}
+ }
+ if(mouse&&mouse.kind!=="grid"&&drawing())s+=`<circle cx="${mouse.p[0]}" cy="${mouse.p[1]}" r="${9/k}" fill="none" stroke="#12a150" stroke-width="${2.5/k}" pointer-events="none"/>`;
+ if(place&&mouse){const g=placement(mouse.raw);s+=`<g opacity=".55" pointer-events="none">${itemSvg(newItem(place,g,"ghost"))}</g>`}
+ $("over").innerHTML=s;
+}
+
+/* ---------- AZIONI ---------- */
+function newItem(t,g,id){const d=DEF[t];return{id,t,x:g.x,y:g.y,r:g.r||0,size:d.sz[0],label:"",note:"",...(d.el?{el:d.el}:{}),...(d.ways?{ways:d.ways}:{})}}
+function placement(p){ /* i componenti in linea si agganciano e ruotano sul tubo */
+ if(DEF[place].in){const s=closestOnPipes(p,tol()*1.6);if(s){let a=s.ang;if(a>90)a-=180;if(a<=-90)a+=180;return{x:Math.round(s.q[0]*100)/100,y:Math.round(s.q[1]*100)/100,r:Math.round(a)}}}
+ return{x:grid(p[0]),y:grid(p[1]),r:0};
+}
+const drawing=()=>tool==="pipe"||tool==="wall";
+function setTool(t,comp){
+ finish();tool=t;place=comp||null;if(t!=="select")sel=null;mouse=null;
+ document.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("on",b.dataset.tool===t));
+ document.querySelectorAll(".item").forEach(b=>b.classList.toggle("on",b.dataset.c===place));
+ refresh();
+}
+function finish(){
+ if(!draft)return;const d=draft;draft=null;
+ if(d.pts.length>1){st.pipes.push({id:"p"+st.seq++,type:d.type,mat:d.mat,dia:d.dia,pts:d.pts,len:""});commit()}
+ render();ui();
+}
+function pipeClick(p,free){
+ const prev=draft&&draft.pts[draft.pts.length-1];
+ const wall=tool==="wall",s=snap(p,prev,free,wall);
+ if(wall&&draft&&draft.pts.length>2&&dist(p,draft.pts[0])<tol()*1.3){draft.pts.push(draft.pts[0].slice());finish();return} /* stanza chiusa */
+ if(!draft){draft={...(wall?{type:"muro",mat:"Muro",dia:$("wThick").value}:{type:$("pType").value,mat:$("pMat").value,dia:$("pDia").value}),pts:[s.p]};mouse={...s,raw:p};render();ui();return}
+ if(dist(s.p,prev)<Math.max(2,tol()*.6)){finish();return}
+ draft.pts.push(s.p);
+ if(s.kind==="port"||s.kind==="seg")finish();else{render();ui()}
+}
+function del(){if(!sel)return;for(const k of ["items","pipes","texts"])st[k]=st[k].filter(o=>o.id!==sel);sel=null;commit();refresh()}
+function rotate(){const it=st.items.find(o=>o.id===sel);if(!it)return;const before=ports(it);it.r=((it.r||0)+45)%360;const after=ports(it);
+ const moves=[];for(const pp of st.pipes.filter(o=>!isWall(o)))for(const q of pp.pts){const i=before.findIndex(b=>same(b,q));if(i>=0)moves.push([q,after[i]])}
+ moves.forEach(([q,n])=>{q[0]=n[0];q[1]=n[1]});commit()}
+function dup(){const o=sel&&find(sel);if(!o)return;const c=clone(o);c.id=c.id[0]+st.seq++;if(c.pts)c.pts=c.pts.map(p=>[p[0]+30,p[1]+30]);else{c.x+=30;c.y+=30}st[{pipe:"pipes",item:"items",text:"texts"}[kind(o)]].push(c);sel=c.id;commit();refresh()}
+
+/* ---------- PUNTATORE ---------- */
+const world=e=>{const r=svg.getBoundingClientRect();return[(e.clientX-r.left-view.x)/view.k,(e.clientY-r.top-view.y)/view.k]};
+const pointers=new Map();let drag=null,pinch=null,lastTap=0;
+svg.addEventListener("pointerdown",e=>{
+ e.preventDefault();document.activeElement&&document.activeElement.blur();
+ $("left").classList.remove("open");if(innerWidth<=1000&&document.body.classList.contains("showR"))panel(false);
+ try{svg.setPointerCapture(e.pointerId)}catch(x){}
+ pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pointers.size===2){ /* zoom a due dita */
+  if(drag&&drag.moved&&drag.mode!=="pan"){st=JSON.parse(last);render()}
+  const [a,b]=[...pointers.values()],r=svg.getBoundingClientRect();drag=null;
+  pinch={d:dist(a,b)||1,k:view.k,w:[((a[0]+b[0])/2-r.left-view.x)/view.k,((a[1]+b[1])/2-r.top-view.y)/view.k]};return;
+ }
+ if(e.button===2){finish();return}
+ const p=world(e);drag={sx:e.clientX,sy:e.clientY,p,vx:view.x,vy:view.y,moved:false,mode:"pan",button:e.button};
+ if(e.button!==0||tool!=="select")return;
+ const v=e.target.getAttribute("data-v"),mid=e.target.getAttribute("data-mid");
+ const cur=sel&&find(sel);
+ if(cur&&v!==null){drag.mode="vertex";drag.i=+v;const now=Date.now();if(now-lastTap<350&&cur.pts.length>2){cur.pts.splice(+v,1);drag=null;commit()}lastTap=now;return}
+ if(cur&&mid!==null){cur.pts.splice(+mid,0,p.slice());drag.mode="vertex";drag.i=+mid;drag.moved=true;render();return}
+ const g=e.target.closest("[data-id]"),o=g&&find(g.dataset.id);
+ if(!o){if(sel){sel=null;refresh()}return}
+ if(kind(o)==="text"){const now=Date.now();if(sel===o.id&&now-lastTap<400){lastTap=0;drag=null;editText(o);return}lastTap=now}
+ sel=o.id;drag.mode="move";drag.orig=clone(o);
+ if(kind(o)==="item"){ /* i tubi collegati seguono il componente */
+  const pr=ports(o);drag.linked=[];
+  for(const pp of st.pipes.filter(o=>!isWall(o)))pp.pts.forEach((q,i)=>{if(pr.some(a=>same(a,q)))drag.linked.push({pp,i,o:q.slice()})});
+ }
+ tab="prop";refresh();
+});
+svg.addEventListener("pointermove",e=>{
+ if(pointers.has(e.pointerId))pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pinch&&pointers.size===2){const [a,b]=[...pointers.values()],r=svg.getBoundingClientRect();view.k=Math.min(5,Math.max(.15,pinch.k*dist(a,b)/pinch.d));view.x=(a[0]+b[0])/2-r.left-pinch.w[0]*view.k;view.y=(a[1]+b[1])/2-r.top-pinch.w[1]*view.k;render();return}
+ const p=world(e);
+ if(drag){
+  if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<(e.pointerType==="touch"?10:4))return;
+  drag.moved=true;
+  if(drag.mode==="pan"){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;render();return}
+  const o=find(sel);if(!o)return;
+  if(drag.mode==="vertex"){
+   const keep=o.pts;const others=st.pipes;st.pipes=others.filter(x=>x!==o);const s=snap(p,null,true,isWall(o));st.pipes=others;keep[drag.i]=s.p.slice();
+  }else{
+   let dx=grid(p[0]-drag.p[0]),dy=grid(p[1]-drag.p[1]);
+   if(o.pts)o.pts=drag.orig.pts.map(q=>[q[0]+dx,q[1]+dy]);
+   else{o.x=drag.orig.x+dx;o.y=drag.orig.y+dy;(drag.linked||[]).forEach(l=>l.pp.pts[l.i]=[l.o[0]+dx,l.o[1]+dy])}
+  }
+  render();return;
+ }
+ if(drawing()){const prev=draft&&draft.pts[draft.pts.length-1];mouse={...snap(p,prev,e.shiftKey,tool==="wall"),raw:p};overlay()}
+ else if(place){mouse={raw:p,p};overlay()}
+});
+function up(e){
+ pointers.delete(e.pointerId);
+ if(pinch){if(!pointers.size)pinch=null;return}
+ if(!drag)return;const d=drag;drag=null;
+ if(e.type==="pointercancel"){st=JSON.parse(last);render();return}
+ if(d.mode!=="pan"){if(d.moved){commit();refresh()}return}
+ if(d.moved||d.button!==0)return;
+ const p=world(e);
+ if(drawing())pipeClick(p,e.shiftKey);
+ else if(place){const it=newItem(place,placement(p),"i"+st.seq++);st.items.push(it);commit()}
+ else if(tool==="text")writeText(p);
+}
+svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
+svg.addEventListener("contextmenu",e=>e.preventDefault());
+function zoom(f,cx,cy){const r=svg.getBoundingClientRect();cx??=r.width/2;cy??=r.height/2;const k=Math.min(5,Math.max(.15,view.k*f));view.x=cx-(cx-view.x)*k/view.k;view.y=cy-(cy-view.y)*k/view.k;view.k=k;render()}
+svg.addEventListener("wheel",e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoom(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+function fit(){render();const b=$("content").getBBox(),r=svg.getBoundingClientRect();if(!b.width){view={x:60,y:60,k:1}}else{const k=Math.min(2,(r.width-60)/b.width,(r.height-80)/b.height);view={k,x:(r.width-b.width*k)/2-b.x*k,y:(r.height-b.height*k)/2-b.y*k}}render()}
+
+/* ---------- PANNELLI ---------- */
+function opt(list,val){return(list.includes(val)||val==null?list:[val,...list]).map(v=>`<option ${v===val?"selected":""}>${esc(v)}</option>`).join("")}
+const field=(l,h)=>`<label>${l}</label>${h}`;
+const inp=(k,v,type="text",extra="")=>`<input data-k="${k}" type="${type}" value="${esc(v)}" ${extra}>`;
+function pane(){
+ const el=$("pane");document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
+ if(tab==="prop"){
+  const o=sel&&find(sel);
+  if(!o){el.innerHTML=`<p class="muted">Seleziona un elemento per modificarlo.<br><br><b>Scorciatoie PC</b><br>V seleziona · T tubo · M muro · S testo<br>R ruota · Canc elimina · Ctrl+D duplica<br>Ctrl+Z annulla · Ctrl+Y ripristina<br>Invio o doppio clic chiude il tubo<br>Maiusc = angolo libero · rotella = zoom<br><br><b>Tubi</b><br>Un tubo che finisce su un altro tubo dello stesso tipo crea un T.<br>Trascina i pallini per cambiare le curve; doppio clic su un pallino per toglierlo.</p>`;return}
+  const k=kind(o);let h="";
+  if(k==="item"){const d=DEF[o.t];h=`<h4>${esc(d.n)}</h4>`+field("Misura / modello",`<select data-k="size">${opt(d.sz,o.size)}</select>`)
+   +(d.el?field("Numero elementi",inp("el",o.el,"number",'min="1" max="60"')):"")+(d.ways?field("Numero vie",inp("ways",o.ways,"number",'min="2" max="16"')):"")
+   +field("Scritta sotto il simbolo",inp("label",o.label,"text",'placeholder="es. Bagno"'))+field("Nota per l'acquisto (marca, codice…)",inp("note",o.note))+field("Rotazione (gradi)",inp("r",o.r,"number",'step="15"'))}
+  else if(k==="pipe"&&isWall(o)){h=`<h4>Muro</h4>`+field("Spessore",`<select data-k="dia">${opt(Object.keys(WALLS),o.dia)}</select>`)}
+  else if(k==="pipe"){h=`<h4>Tubazione</h4>`+field("Tipo",`<select data-k="type">${Object.entries(PIPES).filter(([,t])=>!t.wall).map(([v,t])=>`<option value="${v}" ${v===o.type?"selected":""}>${t.n}</option>`).join("")}</select>`)
+   +field("Materiale",`<select data-k="mat">${opt(PIPES[o.type].m,o.mat)}</select>`)+field("Diametro",`<select data-k="dia">${opt(diaList(o.type,o.mat),o.dia)}</select>`)
+   +field("Lunghezza reale in metri (vuoto = calcolata dal disegno)",inp("len",o.len,"number",`min="0" step="0.1" placeholder="${(pixLen(o)/20*st.cfg.scale).toFixed(2)}"`))}
+  else h=`<h4>Testo</h4>`+field("Contenuto",`<textarea data-k="s" rows="4">${esc(o.s)}</textarea>`)+field("Dimensione",inp("size",o.size,"number",'min="8" max="80"'))+field("Colore",inp("color",o.color,"color"));
+  el.innerHTML=h+`<div class="row">${k==="item"?'<button data-a="rot">⟳ Ruota</button>':""}<button data-a="dup">⧉ Duplica</button><button data-a="del">🗑 Elimina</button></div>`;
+ }else if(tab==="mat"){
+  const rows=materials();let cat="",h="";
+  for(const r of rows){if(r.cat!==cat){cat=r.cat;h+=`<tr><th colspan="2"><h4>${esc(cat)}</h4></th></tr>`}h+=`<tr><td>${esc(r.n)}<br><span class="muted">${esc(r.det)}</span></td><td class="q"><b>${fmt(r.q)}</b> ${esc(r.u)}</td></tr>`}
+  el.innerHTML=(rows.length?`<table>${h}</table>`:`<p class="muted">L'elenco si compila da solo mentre disegni.</p>`)
+  +field("Metri per ogni quadretto (per calcolare i tubi)",inp("cfg.scale",st.cfg.scale,"number",'min="0.01" step="0.05"'))
+  +field("Scorta / sfrido sui tubi (%)",inp("cfg.waste",st.cfg.waste,"number",'min="0" max="100"'))
+  +`<label class="chk"><input style="width:18px" type="checkbox" data-k="cfg.showAng" ${st.cfg.showAng?"checked":""}> Mostra gradi delle curve</label><label class="chk"><input style="width:18px" type="checkbox" data-k="cfg.showLen" ${st.cfg.showLen?"checked":""}> Mostra diametri e metri</label>
+  <h4>Aggiungi voce a mano</h4><input id="xn" placeholder="es. Staffe, teflon, silicone"><div class="row"><input id="xq" type="number" placeholder="Qtà" min="0"><select id="xu"><option>pz</option><option>m</option><option>conf</option><option>kg</option></select><button data-a="add">Aggiungi</button></div>
+  ${st.extra.map((x,i)=>`<div class="row"><span style="flex:4">${esc(x.n)} — ${esc(x.q)} ${esc(x.u)}</span><button data-a="rm" data-i="${i}">✕</button></div>`).join("")}
+  <div class="row"><button data-a="csv">⬇ Elenco per Excel (CSV)</button></div>`;
+ }else{
+  const j=st.job;
+  el.innerHTML=`<p class="muted">Questi dati compaiono nella foto e nel PDF.</p>`+field("Cliente",inp("job.cliente",j.cliente))+field("Indirizzo cantiere",inp("job.indirizzo",j.indirizzo))+field("Data",inp("job.data",j.data))+field("Note",`<textarea data-k="job.note" rows="4">${esc(j.note)}</textarea>`);
+ }
+}
+function ui(){
+ const h=tool==="wall"?(draft?"Clicca gli angoli · torna sul primo punto per chiudere la stanza · doppio clic o Invio per terminare":"Clicca il punto di partenza del muro"):tool==="pipe"?(draft?"Clicca per le curve · doppio clic o Invio per terminare":"Clicca il punto di partenza del tubo (meglio su un attacco)"):place?`Clicca nel disegno per inserire: ${DEF[place].n} · Esc per uscire`:tool==="text"?"Clicca dove vuoi scrivere":st.items.length+st.pipes.length+st.texts.length?"":"Scegli un componente a sinistra, poi collega con il pulsante Tubo";
+ $("hint").innerHTML=h?`<span>${esc(h)}</span>`:"";
+ $("bUndo").disabled=!hist.length&&!draft;$("bRedo").disabled=!redoStack.length;
+ const f=[];const o=sel&&find(sel);
+ if(draft)f.push(["fin",tool==="wall"?"✔ Termina muro":"✔ Termina tubo"],["undo","↶ Punto"],["canc","✕ Annulla"]);
+ else if(place||drawing()||tool==="text")f.push(["sel","✔ Fine"]);
+ else if(o){if(kind(o)==="item")f.push(["rot","⟳ Ruota"]);f.push(["dup","⧉ Duplica"],["del","🗑 Elimina"]);if(!document.body.classList.contains("showR"))f.push(["props","✎ Proprietà"])}
+ $("float").innerHTML=f.map(([a,l])=>`<button data-a="${a}">${l}</button>`).join("");
+}
+function refresh(){render();pane();ui()}
+const acts={props:()=>{tab="prop";panel(true);pane()},fin:finish,undo,canc:()=>{draft=null;render();ui()},sel:()=>setTool("select"),rot:rotate,dup,del,csv,
+ add(){const n=$("xn").value.trim(),q=+$("xq").value;if(!n||!(q>0))return warn("Scrivi descrizione e quantità.");st.extra.push({n,q,u:$("xu").value});commit()},
+ rm(b){st.extra.splice(+b.dataset.i,1);commit()}};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b)acts[b.dataset.a](b)});
+$("pane").addEventListener("change",e=>{
+ const k=e.target.dataset.k;if(!k)return;let v=e.target.type==="checkbox"?e.target.checked:e.target.value;
+ if(k.includes(".")){const [a,b]=k.split(".");if(b==="scale")v=+v>0?+v:0.2;if(b==="waste")v=Math.max(0,+v||0);st[a][b]=v}
+ else{const o=find(sel);if(!o)return;
+  if(["el","ways"].includes(k))v=Math.max(k==="ways"?2:1,Math.min(k==="ways"?16:60,Math.round(+v)||1));
+  if(k==="r")v=((+v||0)%360+360)%360;if(k==="size"&&o.s!==undefined)v=Math.max(8,Math.min(80,+v||16));
+  o[k]=v;
+  if(k==="type"&&!PIPES[v].m.includes(o.mat))o.mat=PIPES[v].m[0];
+  if((k==="type"||k==="mat")&&!diaList(o.type,o.mat).includes(o.dia))o.dia=diaList(o.type,o.mat)[Math.min(1,diaList(o.type,o.mat).length-1)];
+ }
+ commit();
+});
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;pane()});
+document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+
+function palette(q=""){
+ const cats={};for(const d of Object.values(DEF))if(d.n.toLowerCase().includes(q.toLowerCase()))(cats[d.cat]??=[]).push(d);
+ $("palette").innerHTML=Object.entries(cats).map(([c,l])=>`<h4>${c}</h4><div class="grid">${l.map(d=>{const xs=[-d.w/2,d.w/2,...d.ports.map(p=>p[0])],ys=[-d.h/2,d.h/2,...d.ports.map(p=>p[1])],x=Math.min(...xs)-3,y=Math.min(...ys)-3;return`<button class="item ${place===d.id?"on":""}" data-c="${d.id}"><svg viewBox="${x} ${y} ${Math.max(...xs)-x+3} ${Math.max(...ys)-y+3}">${d.svg}</svg>${d.n}</button>`}).join("")}</div>`).join("");
+}
+$("search").oninput=e=>palette(e.target.value);
+$("palette").onclick=e=>{const b=e.target.closest("[data-c]");if(!b)return;setTool("place",b.dataset.c);$("left").classList.remove("open")};
+function panel(on){document.body.classList.toggle("showR",on);$("bRight").classList.toggle("on",on);if(on)$("left").classList.remove("open");render();ui()}
+$("bLeft").onclick=()=>{panel(false);$("left").classList.toggle("open")};
+$("bRight").onclick=()=>panel(!document.body.classList.contains("showR"));
+$("bClose").onclick=()=>panel(false);
+$("pType").innerHTML=Object.entries(PIPES).filter(([,t])=>!t.wall).map(([v,t])=>`<option value="${v}">Tubo: ${t.n}</option>`).join("");
+function matChange(){$("pMat").innerHTML=opt(PIPES[$("pType").value].m);diaChange()}
+function diaChange(){const l=diaList($("pType").value,$("pMat").value);$("pDia").innerHTML=opt(l,l.includes("Ø18")?"Ø18":l[Math.min(1,l.length-1)])}
+$("pType").onchange=()=>{finish();matChange();setTool("pipe")};
+$("wThick").onchange=()=>{finish();setTool("wall")};
+$("pMat").onchange=()=>{finish();diaChange()};$("pDia").onchange=finish;
+$("bUndo").onclick=undo;$("bRedo").onclick=redo;$("bIn").onclick=()=>zoom(1.25);$("bOut").onclick=()=>zoom(.8);$("bFit").onclick=fit;
+function setTouch(on){document.body.classList.toggle("touch",on);$("touch").checked=on;try{localStorage.setItem(KEY+".touch",on?"1":"0")}catch(e){}refresh()}
+$("touch").onchange=e=>setTouch(e.target.checked);
+document.addEventListener("keydown",e=>{
+ if(mDone){if(e.key==="Escape"){e.preventDefault();mDone(false)}else if(e.key==="Enter"&&!e.shiftKey&&e.target.id!=="mNo"){e.preventDefault();mDone(true)}return}
+ if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+ const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
+ if(m&&k==="z"){e.preventDefault();e.shiftKey?redo():undo()}
+ else if(m&&k==="y"){e.preventDefault();redo()}
+ else if(m&&k==="d"){e.preventDefault();dup()}
+ else if(m&&k==="s"){e.preventDefault();saveProject()}
+ else if(m)return;
+ else if(k==="delete"||k==="backspace"){e.preventDefault();del()}
+ else if(k==="enter"){e.preventDefault();finish()}
+ else if(k==="escape"){if(draft)finish();else{sel=null;setTool("select")}}
+ else if(k==="r")rotate();else if(k==="v")setTool("select");else if(k==="t")setTool("pipe");else if(k==="m")setTool("wall");else if(k==="s")setTool("text");
+});
+window.addEventListener("resize",render);
+
+/* ---------- SALVA / APRI ---------- */
+const fname=ext=>("impianto "+(st.job.cliente||"")).replace(/[^\p{L}\p{N} _-]/gu,"").trim().replace(/\s+/g,"_")+"."+ext;
+function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+function saveProject(){finish();download(new Blob([JSON.stringify(st,null,1)],{type:"application/json"}),fname("json"))}
+function valid(d){
+ const num=Number.isFinite,id=o=>/^[ipt]\d+$/.test(o.id);
+ if(!d||!["items","pipes","texts","extra"].every(k=>Array.isArray(d[k])))throw 0;
+ if(!d.items.every(o=>id(o)&&DEF[o.t]&&num(o.x)&&num(o.y)&&num(o.r||0)))throw 0;
+ if(!d.pipes.every(o=>id(o)&&PIPES[o.type]&&o.pts.length>1&&o.pts.every(p=>num(p[0])&&num(p[1]))))throw 0;
+ if(!d.texts.every(o=>id(o)&&num(o.x)&&num(o.y)&&num(+o.size)&&/^#[0-9a-f]{6}$/i.test(o.color)))throw 0;
+ const b=blank();return{...b,...d,job:{...b.job,...d.job},cfg:{...b.cfg,...d.cfg}};
+}
+$("bSave").onclick=saveProject;
+$("bOpen").onclick=()=>$("file").click();
+$("file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const d=valid(JSON.parse(await f.text()));draft=null;st=d;sel=null;commit();setTool("select");fit()}catch(x){warn("Questo file non è un progetto valido.")}};
+$("bNew").onclick=async()=>{if(!await ask("Iniziare un nuovo disegno? (Puoi tornare indietro con Annulla)"))return;draft=null;const s=st.seq;st=blank();st.seq=s;sel=null;commit();setTool("select");view={x:60,y:60,k:1};render()};
+
+/* ---------- ESPORTAZIONE ---------- */
+function csv(){
+ const q=v=>{let s=String(v);if(/^[=+\-@]/.test(s))s="'"+s;return`"${s.replace(/"/g,'""')}"`};
+ const lines=[["Categoria","Articolo","Dettaglio","Quantità","Unità"],...materials().map(r=>[r.cat,r.n,r.det,String(r.q).replace(".",","),r.u])];
+ download(new Blob(["\ufeff"+lines.map(l=>l.map(q).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"}),fname("csv"));
+}
+function exportCanvas(){
+ finish();render();
+ if(!st.items.length&&!st.pipes.length&&!st.texts.length){warn("Il disegno è vuoto.");return Promise.resolve(null)}
+ const b=$("content").getBBox(),M=30,W=Math.max(900,b.width+M*2),head=96;
+ const used=[...new Set(st.pipes.filter(p=>!isWall(p)).map(p=>p.type))],perRow=Math.max(1,Math.floor((W-M*2)/200));
+ const legH=used.length?Math.ceil(used.length/perRow)*22+20:0,H=head+b.height+M*2+legH;
+ const tmp=document.createElement("div");tmp.innerHTML=`<svg xmlns="http://www.w3.org/2000/svg">${drawingSvg()}</svg>`;
+ tmp.querySelectorAll("[data-ui]").forEach(n=>n.remove());
+ const inner=[...tmp.firstChild.childNodes].map(n=>new XMLSerializer().serializeToString(n)).join("");
+ const j=st.job;
+ const legend=used.map((t,i)=>{const x=M+(i%perRow)*200,y=head+b.height+M*2+Math.floor(i/perRow)*22;return pipeSvg({type:t,pts:[[x,y],[x+34,y]]})+txt(x+42,y+4,PIPES[t].n,12)}).join("");
+ const scale=Math.min(3,4000/W,4000/H);
+ const out=`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(W*scale)}" height="${Math.round(H*scale)}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>
+ ${txt(M,34,"Schema impianto"+(j.cliente?" - "+j.cliente:""),22,"#1c2733",'font-weight="bold"')}${txt(M,56,[j.indirizzo,j.data].filter(Boolean).join("  ·  "),13)}${txt(M,76,j.note.replace(/\n/g," "),12,"#4b5866")}
+ <path d="M${M} ${head-8}H${W-M}" stroke="#c5ced8"/><g transform="translate(${(W-b.width)/2-b.x} ${head+M-b.y})">${inner}</g>${legend}</svg>`;
+ return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const c=document.createElement("canvas");c.width=img.width;c.height=img.height;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0);res(c)};img.onerror=()=>{warn("Esportazione non riuscita.");rej()};img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(out)});
+}
+$("bPng").onclick=async()=>{const c=await exportCanvas();if(c)c.toBlob(b=>download(b,fname("png")),"image/png")};
+$("bPdf").onclick=async()=>{const c=await exportCanvas();if(c)download(makePdf(c),fname("pdf"))};
+/* PDF scritto a mano: nessuna libreria, funziona anche senza internet */
+function makePdf(canvas){
+ const jpg=atob(canvas.toDataURL("image/jpeg",.93).split(",")[1]);
+ const win=s=>String(s).replace(/€/g,"\x80").replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,"-").replace(/[^\x20-\x7e\x80\xa0-\xff]/g,"?").replace(/[\\()]/g,"\\$&");
+ const objs=[null,"<</Type/Catalog/Pages 2 0 R>>",null,"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>","<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>"];
+ const add=o=>objs.push(o)-1,pages=[];
+ const page=(w,h,content,res)=>{const c=add(`<</Length ${content.length}>>\nstream\n${content}\nendstream`);pages.push(add(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${w} ${h}]/Resources<<${res}>>/Contents ${c} 0 R>>`))};
+ const land=canvas.width>=canvas.height,pw=land?842:595,ph=land?595:842,k=Math.min((pw-40)/canvas.width,(ph-40)/canvas.height),iw=canvas.width*k,ih=canvas.height*k;
+ const img=add(`<</Type/XObject/Subtype/Image/Width ${canvas.width}/Height ${canvas.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n${jpg}\nendstream`);
+ page(pw,ph,`q ${iw.toFixed(2)} 0 0 ${ih.toFixed(2)} ${((pw-iw)/2).toFixed(2)} ${((ph-ih)/2).toFixed(2)} cm /I Do Q`,`/XObject<</I ${img} 0 R>>`);
+ let c="",y=0;const t=(x,s,z=10,f=1)=>c+=`BT /F${f} ${z} Tf ${x} ${y} Td (${win(s)}) Tj ET\n`;
+ const flush=()=>{if(c)page(595,842,c,"/Font<</F1 3 0 R/F2 4 0 R>>");c=""};
+ const head=()=>{y=800;t(40,"Elenco materiale"+(st.job.cliente?" - "+st.job.cliente:""),15,2);y-=16;t(40,[st.job.indirizzo,st.job.data,`sfrido tubi ${st.cfg.waste}%`].filter(Boolean).join("  -  "),9);y-=24};
+ const wrap=(s,n)=>{const out=[""];for(const w of String(s).split(" ")){const l=out[out.length-1];if(l&&(l+" "+w).length>n)out.push(w);else out[out.length-1]=l?l+" "+w:w}return out.map(l=>l.slice(0,n))};
+ let cat="";head();
+ for(const r of materials()){
+  const a=wrap(r.n,40),b=wrap(r.det,48),n=Math.max(a.length,b.length);
+  if(y-n*12<60){flush();head();cat=""}
+  if(r.cat!==cat){cat=r.cat;y-=6;t(40,cat,11,2);y-=16}
+  for(let i=0;i<n;i++){if(a[i])t(40,a[i],9);if(b[i])t(250,b[i],9);if(!i){t(500,`${fmt(r.q)} ${r.u}`,10,2)}y-=12}
+  c+=`0.8 G 40 ${y+7} m 555 ${y+7} l S\n`;y-=4;
+ }
+ flush();
+ objs[2]=`<</Type/Pages/Count ${pages.length}/Kids[${pages.map(p=>p+" 0 R").join(" ")}]>>`;
+ let pdf="%PDF-1.4\n";const off=[];
+ for(let i=1;i<objs.length;i++){off[i]=pdf.length;pdf+=`${i} 0 obj\n${objs[i]}\nendobj\n`}
+ const x=pdf.length;pdf+=`xref\n0 ${objs.length}\n0000000000 65535 f \n`+off.slice(1).map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<</Size ${objs.length}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+ const bytes=new Uint8Array(pdf.length);for(let i=0;i<pdf.length;i++)bytes[i]=pdf.charCodeAt(i)&255;
+ return new Blob([bytes],{type:"application/pdf"});
+}
+
+/* ---------- AVVIO ---------- */
+try{const s=localStorage.getItem(KEY);if(s){st=valid(JSON.parse(s));last=JSON.stringify(st)}}catch(e){st=blank()}
+matChange();palette();
+let t0=null;try{t0=localStorage.getItem(KEY+".touch")}catch(e){}
+setTool("select");
+setTouch(t0!==null?t0==="1":matchMedia("(pointer:coarse)").matches);
+if(st.items.length||st.pipes.length)fit();
+</script>
+</body>
+</html>
