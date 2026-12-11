@@ -114,7 +114,6 @@ button,label,select{touch-action:manipulation}
  <div class="sep"></div>
  <button id="bPng">⬇ Foto PNG</button>
  <button id="bPdf">⬇ PDF</button>
- <button id="bModXls" title="Modulo materiali in Excel (colonne Componente e Quantità compilate)">📗 Modulo Excel</button>
  <button id="bModDoc" title="Modulo materiali in Word (colonne Componente e Quantità compilate)">📘 Modulo Word</button>
  <button id="bArch" title="I tuoi lavori salvati nel programma">🗂 Archivio</button><span id="aTag"></span>
  <button id="bSave" title="Scarica il progetto come file (copia di sicurezza)">💾 Salva progetto</button>
@@ -724,7 +723,7 @@ function pane(){
   +`<label class="chk"><input style="width:18px" type="checkbox" data-k="cfg.autoRac" ${st.cfg.autoRac?"checked":""}> Conta i raccordi delle valvole in linea</label><label class="chk"><input style="width:18px" type="checkbox" data-k="cfg.showAng" ${st.cfg.showAng?"checked":""}> Mostra gradi delle curve</label>
   <h4>Aggiungi voce a mano</h4><input id="xn" placeholder="es. Staffe, teflon, silicone"><div class="row"><input id="xq" type="number" placeholder="Qtà" min="0"><select id="xu"><option>pz</option><option>m</option><option>conf</option><option>kg</option></select><button data-a="add">Aggiungi</button></div>
   ${st.extra.map((x,i)=>`<div class="row"><span style="flex:4">${esc(x.n)} — ${esc(x.q)} ${esc(x.u)}</span><button data-a="rm" data-i="${i}">✕</button></div>`).join("")}
-  <div class="row"><button data-a="modx">📗 Modulo Excel</button><button data-a="modd">📘 Modulo Word</button></div><div class="row"><button data-a="csv">⬇ Elenco per Excel (CSV)</button></div>`;
+  <div class="row"><button data-a="modd">📘 Modulo materiali (Word)</button></div><div class="row"><button data-a="csv">⬇ Elenco per Excel (CSV)</button></div>`;
  }else{
   const j=st.job;
   el.innerHTML=`<p class="muted">Questi dati compaiono nella foto e nel PDF.</p>`+field("Cliente",inp("job.cliente",j.cliente))+field("Indirizzo cantiere",inp("job.indirizzo",j.indirizzo))+field("Data",inp("job.data",j.data))+field("Note",`<textarea data-k="job.note" rows="4">${esc(j.note)}</textarea>`);
@@ -746,7 +745,7 @@ function ui(){
  $("float").innerHTML=f.map(([a,l])=>`<button data-a="${a}">${l}</button>`).join("");
 }
 function refresh(){render();pane();ui()}
-const acts={modx:()=>esportaModulo("xlsx"),modd:()=>esportaModulo("docx"),unhand:()=>setHand(false),props:()=>{tab="prop";panel(true);pane()},fin:finish,undo,canc:()=>{draft=null;qd=null;render();ui()},sel:()=>setTool("select"),rot:rotate,dup,del,csv,
+const acts={modd:()=>esportaModulo(),unhand:()=>setHand(false),props:()=>{tab="prop";panel(true);pane()},fin:finish,undo,canc:()=>{draft=null;qd=null;render();ui()},sel:()=>setTool("select"),rot:rotate,dup,del,csv,
  add(){const n=$("xn").value.trim(),q=+$("xq").value;if(!n||!(q>0))return warn("Scrivi descrizione e quantità.");st.extra.push({n,q,u:$("xu").value});commit()},
  rm(b){st.extra.splice(+b.dataset.i,1);commit()}};
 ["gesturestart","gesturechange"].forEach(n=>document.addEventListener(n,e=>e.preventDefault()));
@@ -986,29 +985,6 @@ const xe=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'
 const modFile=ext=>("Lista materiali "+(st.job.cliente||"")).replace(/[^\p{L}\p{N} _-]/gu,"").trim().replace(/\s+/g,"_")+"."+ext;
 const modHead=["SEZIONE 2","Quadro D: descrizione dell'opera come eseguita (Elenco materiali/pezzi speciali)","D1 - I materiali: tubazioni, giunzioni, raccordi e pezzi speciali utilizzati sono previsti dalla norma di installazione:","☐ UNI 7129:08;     ☐ UNI 11528/14;     ☐ D.M. 12/04/1996;     ☐ Altro ……………………………………………"];
 const modD2=["D2 - Utilizzo di materiali (tubazioni, giunzioni) non previsti dalla norma di installazione di riferimento principale:","☐ Sistemi di tubazioni multistrato metallo-plastici (norma UNI/TS 11343)","☐ Tubi semirigidi corrugati in acciaio inox rivestito PLT-CSST (norma UNI/TS 11340)","☐ Altro……………………………………………………………………………………………………………………"];
-function buildXlsx(rows){
- const L="ABCDEFGH",c=(ref,t,sty)=>`<c r="${ref}" s="${sty}" t="inlineStr"><is><t xml:space="preserve">${xe(t)}</t></is></c>`,n=(ref,v,sty)=>`<c r="${ref}" s="${sty}"><v>${v}</v></c>`;
- let r=1,sd="",mg=[];
- const line=(t,sty,h)=>{sd+=`<row r="${r}"${h?` ht="${h}" customHeight="1"`:""}>${c("A"+r,t,sty)}</row>`;mg.push(`A${r}:H${r}`);r++};
- sd+=`<row r="1">${c("A1",modHead[0],2)}${c("H1","Foglio n°………",6)}</row>`;r=2;
- line(modHead[1],1);line(modHead[2],0);line(modHead[3],0);r++;
- sd+=`<row r="${r}" ht="32" customHeight="1">${MOD_COLS.map((t,i)=>c(L[i]+r,t,3)).join("")}</row>`;r++;
- const total=Math.max(MOD_MIN,rows.length);
- for(let i=0;i<total;i++){const w=rows[i];
-  sd+=`<row r="${r}" ht="30" customHeight="1">${[0,1,2,3,4,5,6,7].map(k=>k===2?c("C"+r,w?w.c:"",4):k===4?(w&&w.num!=null?n("E"+r,w.num,5):c("E"+r,w?w.q:"",5)):c(L[k]+r,"",k===0||k===5||k===6?5:4)).join("")}</row>`;r++}
- sd+=`<row r="${r}" ht="22" customHeight="1">${c("A"+r,"Note: ______________________________________________________________________________________________",0)}</row>`;mg.push(`A${r}:H${r}`);r++;
- sd+=`<row r="${r}">${c("A"+r,"______________________________________________________________________________________________________",0)}</row>`;mg.push(`A${r}:H${r}`);r+=2;
- modD2.forEach((t,i)=>line(t,i?0:1));
- const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="7" customWidth="1"/><col min="2" max="2" width="22" customWidth="1"/><col min="3" max="3" width="34" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="11" customWidth="1"/><col min="6" max="6" width="11" customWidth="1"/><col min="7" max="7" width="11" customWidth="1"/><col min="8" max="8" width="30" customWidth="1"/></cols><sheetData>${sd}</sheetData><mergeCells count="${mg.length}">${mg.map(m=>`<mergeCell ref="${m}"/>`).join("")}</mergeCells><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
- const xf=(f,fl,b,al)=>`<xf numFmtId="0" fontId="${f}" fillId="${fl}" borderId="${b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${al?` applyAlignment="1">${al}</xf>`:"/>"}`;
- const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="12"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E9EC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7">${xf(0,0,0)}${xf(1,0,0)}${xf(2,0,0)}${xf(1,2,1,'<alignment horizontal="center" vertical="center" wrapText="1"/>')}${xf(0,0,1,'<alignment horizontal="left" vertical="center" wrapText="1"/>')}${xf(0,0,1,'<alignment horizontal="center" vertical="center" wrapText="1"/>')}${xf(1,0,0,'<alignment horizontal="right"/>')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
- const ct=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
- const rels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
- const wb=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Quadro D" sheetId="1" r:id="rId1"/></sheets></workbook>`;
- const wrels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
- const b=zipFiles([{n:"[Content_Types].xml",d:ct},{n:"_rels/.rels",d:rels},{n:"xl/workbook.xml",d:wb},{n:"xl/_rels/workbook.xml.rels",d:wrels},{n:"xl/styles.xml",d:styles},{n:"xl/worksheets/sheet1.xml",d:sheet}]);
- return new Blob([b],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-}
 function buildDocx(rows){
  const run=(t,o={})=>`<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${o.b?"<w:b/>":""}<w:sz w:val="${o.sz||18}"/></w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r>`;
  const para=(t,o={})=>`<w:p><w:pPr><w:spacing w:before="${o.sb||0}" w:after="${o.sa??60}"/>${o.right?'<w:jc w:val="right"/>':o.center?'<w:jc w:val="center"/>':""}</w:pPr>${t===""?"":run(t,o)}</w:p>`;
@@ -1027,12 +1003,12 @@ function buildDocx(rows){
  const rels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
  return new Blob([zipFiles([{n:"[Content_Types].xml",d:ct},{n:"_rels/.rels",d:rels},{n:"word/document.xml",d:doc}])],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
 }
-function esportaModulo(tipo){
+function esportaModulo(){
  finish();const rows=modRows();
  if(!rows.length)return warn("Non c'è ancora nessun materiale da scrivere nel modulo.");
- if(tipo==="xlsx")download(buildXlsx(rows),modFile("xlsx"));else download(buildDocx(rows),modFile("docx"));
+ download(buildDocx(rows),modFile("docx"));
 }
-$("bModXls").onclick=()=>esportaModulo("xlsx");$("bModDoc").onclick=()=>esportaModulo("docx");
+$("bModDoc").onclick=()=>esportaModulo();
 
 /* ---------- AVVIO ---------- */
 loadCustom();
