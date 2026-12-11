@@ -95,6 +95,7 @@ button,label,select{touch-action:manipulation}
  </select>
  <button data-tool="wall" title="M">▭ Muro</button>
  <select id="wThick" title="Spessore del muro"><option>Sottile</option><option selected>Medio</option><option>Spesso</option></select>
+ <select id="nameMode" title="Scritte sotto ogni componente"><option value="0">Etichette: nessuna</option><option value="1">Etichette: nome</option><option value="2">Etichette: nome e misura</option></select>
  <select id="lenMode" title="Misure dei tubi scritte sul disegno"><option value="0">Misure tubi: nascoste</option><option value="1">Misure tubi: totale</option><option value="2">Misure tubi: ogni tratto</option></select>
  <button data-tool="quota" title="Q - misura tra due punti">📏 Quota</button>
  <button data-tool="text" title="S">A Testo</button>
@@ -272,7 +273,7 @@ def("cappa",SAN,"Cappa piano cottura",90,56,[[0,-40]],L("M0-28V-40")+P("M-12-28H
 
 /* ---------- STATO ---------- */
 const KEY="disegnaImpianto.v1";
-const blank=()=>({items:[],pipes:[],texts:[],quotes:[],extra:[],job:{cliente:"",indirizzo:"",data:new Date().toLocaleDateString("it-IT"),note:""},cfg:{scale:0.2,waste:10,showAng:true,lenMode:1,autoRac:true},seq:1});
+const blank=()=>({items:[],pipes:[],texts:[],quotes:[],extra:[],job:{cliente:"",indirizzo:"",data:new Date().toLocaleDateString("it-IT"),note:""},cfg:{scale:0.2,waste:10,showAng:true,lenMode:1,nameMode:1,autoRac:true},seq:1});
 let st=blank(),hist=[],redoStack=[],tool="select",place=null,sel=null,draft=null,qd=null,archId=null,archName="",mouse=null,tab="mat",view={x:60,y:60,k:1};
 const $=id=>document.getElementById(id),svg=$("svg");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -406,9 +407,13 @@ function pathD(pts){ /* spigoli arrotondati */
 function pipeSvg(pp){const t=PIPES[pp.type];if(t.wall)return`<path d="M${pp.pts.join("L")}" fill="none" stroke="${t.c}" stroke-width="${WALLS[pp.dia]||18}" stroke-linecap="square" stroke-linejoin="miter"/>`;return`<path d="${pathD(pp.pts)}" fill="none" stroke="${t.c}" stroke-width="${t.w||4.5}" stroke-linecap="round" stroke-linejoin="round" ${t.dash?`stroke-dasharray="${t.dash}"`:""}/>`}
 function itemSvg(it){
  const d=itemDef(it),r=it.r||0,a=r*Math.PI/180,hh=Math.abs(d.w/2*Math.sin(a))+Math.abs(d.h/2*Math.cos(a));
- let cap=it.label||"";
- if(!cap&&it.t==="termosifone")cap=`${it.el} el.`;
- return`<g data-id="${it.id}"><g transform="translate(${it.x} ${it.y}) rotate(${r})"><rect x="${-d.w/2}" y="${-d.h/2}" width="${d.w}" height="${d.h}" fill="transparent"/>${d.svg}</g>${cap?txt(it.x,it.y+hh+16,cap,11,"#1c2733",'text-anchor="middle"'):""}</g>`;
+ const mode=st.cfg.nameMode,lines=[];
+ if(mode)lines.push([d.n,1]);
+ if(mode===2){const det=[it.size,d.el?`${it.el} el.`:"",d.ways?`${it.ways} vie`:"",d.fit&&it.mat?it.mat:""].filter(Boolean).join(" · ");if(det)lines.push([det,0])}
+ else if(!mode&&it.t==="termosifone")lines.push([`${it.el} el.`,0]);
+ if(it.label&&it.label!==d.n)lines.push([it.label,1]);
+ const cap=lines.map(([t,b],i)=>txt(it.x,it.y+hh+15+i*13,t,b?11:10,b?"#1c2733":"#4b5866",`text-anchor="middle"${b?' font-weight="bold"':""}`)).join("");
+ return`<g data-id="${it.id}"><g transform="translate(${it.x} ${it.y}) rotate(${r})"><rect x="${-d.w/2}" y="${-d.h/2}" width="${d.w}" height="${d.h}" fill="transparent"/>${d.svg}</g>${cap}</g>`;
 }
 function textSvg(t){return`<g data-id="${t.id}">${String(t.s).split("\n").map((l,i)=>txt(t.x,t.y+i*t.size*1.25,l,t.size,t.color,'font-weight="bold"')).join("")}</g>`}
 /* ---------- QUOTE ---------- */
@@ -645,6 +650,7 @@ function pane(){
  }
 }
 function ui(){
+ $("nameMode").value=st.cfg.nameMode;
  $("lenMode").value=st.cfg.lenMode;
  $("aTag").textContent=archId?"● "+archName:"";
  const h=hand?"Mano libera: trascina per spostare il foglio, due dita o rotella per lo zoom":tool==="quota"?(qd?"Clicca il secondo punto della misura · Maiusc = angolo libero":"Clicca il primo punto della misura (si aggancia ad attacchi, tubi e muri)"):tool==="wall"?(draft?"Clicca gli angoli · torna sul primo punto per chiudere la stanza · doppio clic o Invio per terminare":"Clicca il punto di partenza del muro"):tool==="pipe"?(draft?"Clicca per le curve · doppio clic o Invio per terminare":"Clicca il punto di partenza del tubo (meglio su un attacco)"):place?`Clicca nel disegno per inserire: ${DEF[place].n} · Esc per uscire`:tool==="text"?"Clicca dove vuoi scrivere":st.items.length+st.pipes.length+st.texts.length?"":"Scegli un componente a sinistra, poi collega con il pulsante Tubo";
@@ -695,6 +701,7 @@ function diaChange(){const l=diaList($("pType").value,$("pMat").value);$("pDia")
 $("pType").onchange=()=>{finish();matChange();setTool("pipe")};
 $("wThick").onchange=()=>{finish();setTool("wall")};
 $("pMat").onchange=()=>{finish();diaChange()};$("pDia").onchange=finish;
+$("nameMode").onchange=e=>{st.cfg.nameMode=+e.target.value;commit()};
 $("lenMode").onchange=e=>{st.cfg.lenMode=+e.target.value;commit()};
 $("bUndo").onclick=undo;$("bHand").onclick=()=>setHand(!hand);$("bRedo").onclick=redo;$("bIn").onclick=()=>zoom(1.25);$("bOut").onclick=()=>zoom(.8);$("bFit").onclick=fit;
 function setTouch(on){document.body.classList.toggle("touch",on);$("touch").checked=on;try{localStorage.setItem(KEY+".touch",on?"1":"0")}catch(e){}refresh()}
