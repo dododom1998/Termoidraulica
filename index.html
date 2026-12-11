@@ -95,6 +95,7 @@ button,label,select{touch-action:manipulation}
  </select>
  <button data-tool="wall" title="M">▭ Muro</button>
  <select id="wThick" title="Spessore del muro"><option>Sottile</option><option selected>Medio</option><option>Spesso</option></select>
+ <select id="lenMode" title="Misure dei tubi scritte sul disegno"><option value="0">Misure tubi: nascoste</option><option value="1">Misure tubi: totale</option><option value="2">Misure tubi: ogni tratto</option></select>
  <button data-tool="quota" title="Q - misura tra due punti">📏 Quota</button>
  <button data-tool="text" title="S">A Testo</button>
  <div class="sep"></div>
@@ -271,7 +272,7 @@ def("cappa",SAN,"Cappa piano cottura",90,56,[[0,-40]],L("M0-28V-40")+P("M-12-28H
 
 /* ---------- STATO ---------- */
 const KEY="disegnaImpianto.v1";
-const blank=()=>({items:[],pipes:[],texts:[],quotes:[],extra:[],job:{cliente:"",indirizzo:"",data:new Date().toLocaleDateString("it-IT"),note:""},cfg:{scale:0.2,waste:10,showAng:true,showLen:false,autoRac:true},seq:1});
+const blank=()=>({items:[],pipes:[],texts:[],quotes:[],extra:[],job:{cliente:"",indirizzo:"",data:new Date().toLocaleDateString("it-IT"),note:""},cfg:{scale:0.2,waste:10,showAng:true,lenMode:1,autoRac:true},seq:1});
 let st=blank(),hist=[],redoStack=[],tool="select",place=null,sel=null,draft=null,qd=null,archId=null,archName="",mouse=null,tab="mat",view={x:60,y:60,k:1};
 const $=id=>document.getElementById(id),svg=$("svg");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -441,7 +442,12 @@ function drawingSvg(){
  for(const j of js)if(j.dot)s+=`<circle cx="${j.p[0]}" cy="${j.p[1]}" r="5" fill="#1c2733"/>`;
  s+=st.items.map(itemSvg).join("");
  if(st.cfg.showAng)for(const j of js)if(j.a)s+=txt(j.p[0]+6,j.p[1]-7,j.a+"°",10,"#4b5866");
- if(st.cfg.showLen)for(const pp of st.pipes){let bi=1;for(let i=2;i<pp.pts.length;i++)if(dist(pp.pts[i-1],pp.pts[i])>dist(pp.pts[bi-1],pp.pts[bi]))bi=i;const a=pp.pts[bi-1],b=pp.pts[bi];s+=txt((a[0]+b[0])/2+5,(a[1]+b[1])/2-6,isWall(pp)?`${fmt(meters(pp))} m`:`${pp.dia} · ${fmt(meters(pp))} m`,10,PIPES[pp.type].c)}
+ if(st.cfg.lenMode)for(const pp of st.pipes){
+  const col=PIPES[pp.type].c,tot=meters(pp),px=pixLen(pp)/20*st.cfg.scale||1,f=tot/px;
+  const lab=(a,b,t)=>{if(dist(a,b)<24)return"";let ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;if(ang>90)ang-=180;if(ang<=-90)ang+=180;return`<g transform="translate(${(a[0]+b[0])/2} ${(a[1]+b[1])/2}) rotate(${ang})">${txt(0,-8,t,11,col,'text-anchor="middle" font-weight="bold"')}</g>`};
+  if(isWall(pp)||st.cfg.lenMode===1){let bi=1;for(let i=2;i<pp.pts.length;i++)if(dist(pp.pts[i-1],pp.pts[i])>dist(pp.pts[bi-1],pp.pts[bi]))bi=i;s+=lab(pp.pts[bi-1],pp.pts[bi],isWall(pp)?fmtLen(tot):`${pp.dia} · ${fmtLen(tot)}`)}
+  else for(let i=1;i<pp.pts.length;i++)s+=lab(pp.pts[i-1],pp.pts[i],(i===1?pp.dia+" · ":"")+fmtLen(dist(pp.pts[i-1],pp.pts[i])/20*st.cfg.scale*f))
+ }
  s+=st.texts.map(textSvg).join("");
  s+=st.quotes.map(quoteSvg).join("");
  return s;
@@ -629,7 +635,7 @@ function pane(){
   el.innerHTML=(rows.length?`<table>${h}</table>`:`<p class="muted">L'elenco si compila da solo mentre disegni.</p>`)
   +field("Metri per ogni quadretto (per calcolare i tubi)",inp("cfg.scale",st.cfg.scale,"number",'min="0.01" step="0.05"'))
   +field("Scorta / sfrido sui tubi (%)",inp("cfg.waste",st.cfg.waste,"number",'min="0" max="100"'))
-  +`<label class="chk"><input style="width:18px" type="checkbox" data-k="cfg.autoRac" ${st.cfg.autoRac?"checked":""}> Conta i raccordi delle valvole in linea</label><label class="chk"><input style="width:18px" type="checkbox" data-k="cfg.showAng" ${st.cfg.showAng?"checked":""}> Mostra gradi delle curve</label><label class="chk"><input style="width:18px" type="checkbox" data-k="cfg.showLen" ${st.cfg.showLen?"checked":""}> Mostra diametri e metri</label>
+  +`<label class="chk"><input style="width:18px" type="checkbox" data-k="cfg.autoRac" ${st.cfg.autoRac?"checked":""}> Conta i raccordi delle valvole in linea</label><label class="chk"><input style="width:18px" type="checkbox" data-k="cfg.showAng" ${st.cfg.showAng?"checked":""}> Mostra gradi delle curve</label>
   <h4>Aggiungi voce a mano</h4><input id="xn" placeholder="es. Staffe, teflon, silicone"><div class="row"><input id="xq" type="number" placeholder="Qtà" min="0"><select id="xu"><option>pz</option><option>m</option><option>conf</option><option>kg</option></select><button data-a="add">Aggiungi</button></div>
   ${st.extra.map((x,i)=>`<div class="row"><span style="flex:4">${esc(x.n)} — ${esc(x.q)} ${esc(x.u)}</span><button data-a="rm" data-i="${i}">✕</button></div>`).join("")}
   <div class="row"><button data-a="csv">⬇ Elenco per Excel (CSV)</button></div>`;
@@ -639,6 +645,7 @@ function pane(){
  }
 }
 function ui(){
+ $("lenMode").value=st.cfg.lenMode;
  $("aTag").textContent=archId?"● "+archName:"";
  const h=hand?"Mano libera: trascina per spostare il foglio, due dita o rotella per lo zoom":tool==="quota"?(qd?"Clicca il secondo punto della misura · Maiusc = angolo libero":"Clicca il primo punto della misura (si aggancia ad attacchi, tubi e muri)"):tool==="wall"?(draft?"Clicca gli angoli · torna sul primo punto per chiudere la stanza · doppio clic o Invio per terminare":"Clicca il punto di partenza del muro"):tool==="pipe"?(draft?"Clicca per le curve · doppio clic o Invio per terminare":"Clicca il punto di partenza del tubo (meglio su un attacco)"):place?`Clicca nel disegno per inserire: ${DEF[place].n} · Esc per uscire`:tool==="text"?"Clicca dove vuoi scrivere":st.items.length+st.pipes.length+st.texts.length?"":"Scegli un componente a sinistra, poi collega con il pulsante Tubo";
  $("hint").innerHTML=h?`<span>${esc(h)}</span>`:"";
@@ -688,6 +695,7 @@ function diaChange(){const l=diaList($("pType").value,$("pMat").value);$("pDia")
 $("pType").onchange=()=>{finish();matChange();setTool("pipe")};
 $("wThick").onchange=()=>{finish();setTool("wall")};
 $("pMat").onchange=()=>{finish();diaChange()};$("pDia").onchange=finish;
+$("lenMode").onchange=e=>{st.cfg.lenMode=+e.target.value;commit()};
 $("bUndo").onclick=undo;$("bHand").onclick=()=>setHand(!hand);$("bRedo").onclick=redo;$("bIn").onclick=()=>zoom(1.25);$("bOut").onclick=()=>zoom(.8);$("bFit").onclick=fit;
 function setTouch(on){document.body.classList.toggle("touch",on);$("touch").checked=on;try{localStorage.setItem(KEY+".touch",on?"1":"0")}catch(e){}refresh()}
 $("touch").onchange=e=>setTouch(e.target.checked);
