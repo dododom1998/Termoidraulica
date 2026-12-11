@@ -63,12 +63,18 @@ td.q,th.q{text-align:right;white-space:nowrap}
 #box textarea{width:100%;margin-top:10px}
 #box .row{justify-content:flex-end}#box .row>*{flex:0 0 auto}
 body.showR #right{display:block}
+html,body{overscroll-behavior:none}
+body{position:fixed;inset:0;width:100%}
+button,label,select{touch-action:manipulation}
+#stage{overflow:hidden;touch-action:none}
+#svg.hand{cursor:grab}#svg.hand:active{cursor:grabbing}
 </style>
 </head>
 <body>
 <div id="top">
  <button class="only-narrow" id="bLeft">☰ Componenti</button>
  <button data-tool="select" title="V">↖ Seleziona</button>
+ <button id="bHand" title="H - sposta il foglio">✋ Mano libera</button>
  <button data-tool="pipe" title="T">╱ Tubo</button>
  <select id="pType" title="Tipo di tubazione"></select>
  <select id="pMat" title="Materiale"></select>
@@ -408,9 +414,12 @@ function placement(p){ /* i componenti in linea si agganciano e ruotano sul tubo
  if(DEF[place].in){const s=closestOnPipes(p,tol()*1.6);if(s){let a=s.ang;if(a>90)a-=180;if(a<=-90)a+=180;return{x:Math.round(s.q[0]*100)/100,y:Math.round(s.q[1]*100)/100,r:Math.round(a)}}}
  return{x:grid(p[0]),y:grid(p[1]),r:0};
 }
+let hand=false; /* il foglio si sposta solo in mano libera */
+function setHand(on){hand=on;drag=null;mouse=null;$("bHand").classList.toggle("on",on);svg.classList.toggle("hand",on);
+ const b=document.querySelector(`[data-tool="${tool}"]`);if(b)b.classList.toggle("on",!on);overlay();ui()}
 const drawing=()=>tool==="pipe"||tool==="wall";
 function setTool(t,comp){
- finish();tool=t;place=comp||null;if(t!=="select")sel=null;mouse=null;
+ setHand(false);finish();tool=t;place=comp||null;if(t!=="select")sel=null;mouse=null;
  document.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("on",b.dataset.tool===t));
  document.querySelectorAll(".item").forEach(b=>b.classList.toggle("on",b.dataset.c===place));
  refresh();
@@ -443,14 +452,19 @@ svg.addEventListener("pointerdown",e=>{
  $("left").classList.remove("open");if(innerWidth<=1000&&document.body.classList.contains("showR"))panel(false);
  try{svg.setPointerCapture(e.pointerId)}catch(x){}
  pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pointers.size===2&&!hand){ /* foglio bloccato: il secondo dito annulla il gesto */
+  if(drag&&drag.moved){st=JSON.parse(last);render()}
+  drag=null;mouse=null;pinch={block:true};overlay();return;
+ }
  if(pointers.size===2){ /* zoom a due dita */
   if(drag&&drag.moved&&drag.mode!=="pan"){st=JSON.parse(last);render()}
   const [a,b]=[...pointers.values()],r=svg.getBoundingClientRect();drag=null;
   pinch={d:dist(a,b)||1,k:view.k,w:[((a[0]+b[0])/2-r.left-view.x)/view.k,((a[1]+b[1])/2-r.top-view.y)/view.k]};return;
  }
- if(e.button===2){finish();return}
- const p=world(e);drag={sx:e.clientX,sy:e.clientY,p,vx:view.x,vy:view.y,moved:false,mode:"pan",button:e.button};
- if(e.button!==0||tool!=="select")return;
+ if(e.button===2){if(!hand)finish();return}
+ const p=world(e);drag={sx:e.clientX,sy:e.clientY,p,vx:view.x,vy:view.y,moved:false,mode:hand?"pan":"tap",button:e.button};
+ if(hand||e.button!==0)return;
+ if(tool!=="select"){if(drawing()||place){const prev=draft&&draft.pts[draft.pts.length-1];mouse=place?{raw:p,p}:{...snap(p,prev,e.shiftKey,tool==="wall"),raw:p};overlay()}return}
  const v=e.target.getAttribute("data-v"),mid=e.target.getAttribute("data-mid");
  const cur=sel&&find(sel);
  if(cur&&v!==null){drag.mode="vertex";drag.i=+v;const now=Date.now();if(now-lastTap<350&&cur.pts.length>2){cur.pts.splice(+v,1);drag=null;commit()}lastTap=now;return}
@@ -467,9 +481,10 @@ svg.addEventListener("pointerdown",e=>{
 });
 svg.addEventListener("pointermove",e=>{
  if(pointers.has(e.pointerId))pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pinch&&pinch.block)return;
  if(pinch&&pointers.size===2){const [a,b]=[...pointers.values()],r=svg.getBoundingClientRect();view.k=Math.min(5,Math.max(.15,pinch.k*dist(a,b)/pinch.d));view.x=(a[0]+b[0])/2-r.left-pinch.w[0]*view.k;view.y=(a[1]+b[1])/2-r.top-pinch.w[1]*view.k;render();return}
  const p=world(e);
- if(drag){
+ if(drag&&drag.mode!=="tap"){
   if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<(e.pointerType==="touch"?10:4))return;
   drag.moved=true;
   if(drag.mode==="pan"){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;render();return}
@@ -483,6 +498,7 @@ svg.addEventListener("pointermove",e=>{
   }
   render();return;
  }
+ if(hand)return;
  if(drawing()){const prev=draft&&draft.pts[draft.pts.length-1];mouse={...snap(p,prev,e.shiftKey,tool==="wall"),raw:p};overlay()}
  else if(place){mouse={raw:p,p};overlay()}
 });
@@ -491,8 +507,9 @@ function up(e){
  if(pinch){if(!pointers.size)pinch=null;return}
  if(!drag)return;const d=drag;drag=null;
  if(e.type==="pointercancel"){st=JSON.parse(last);render();return}
- if(d.mode!=="pan"){if(d.moved){commit();refresh()}return}
- if(d.moved||d.button!==0)return;
+ if(d.mode==="pan"||d.button!==0)return;
+ if(d.mode!=="tap"){if(d.moved){commit();refresh()}return}
+ /* il punto vale dove si alza il dito, anche se e' scivolato un po' */
  const p=world(e);
  if(drawing())pipeClick(p,e.shiftKey);
  else if(place){const it=newItem(place,placement(p),"i"+st.seq++);st.items.push(it);commit()}
@@ -501,7 +518,7 @@ function up(e){
 svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
 svg.addEventListener("contextmenu",e=>e.preventDefault());
 function zoom(f,cx,cy){const r=svg.getBoundingClientRect();cx??=r.width/2;cy??=r.height/2;const k=Math.min(5,Math.max(.15,view.k*f));view.x=cx-(cx-view.x)*k/view.k;view.y=cy-(cy-view.y)*k/view.k;view.k=k;render()}
-svg.addEventListener("wheel",e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoom(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+svg.addEventListener("wheel",e=>{e.preventDefault();if(!hand)return;const r=svg.getBoundingClientRect();zoom(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)},{passive:false});
 function fit(){render();const b=$("content").getBBox(),r=svg.getBoundingClientRect();if(!b.width){view={x:60,y:60,k:1}}else{const k=Math.min(2,(r.width-60)/b.width,(r.height-80)/b.height);view={k,x:(r.width-b.width*k)/2-b.x*k,y:(r.height-b.height*k)/2-b.y*k}}render()}
 
 /* ---------- PANNELLI ---------- */
@@ -512,7 +529,7 @@ function pane(){
  const el=$("pane");document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
  if(tab==="prop"){
   const o=sel&&find(sel);
-  if(!o){el.innerHTML=`<p class="muted">Seleziona un elemento per modificarlo.<br><br><b>Scorciatoie PC</b><br>V seleziona · T tubo · M muro · S testo<br>R ruota · Canc elimina · Ctrl+D duplica<br>Ctrl+Z annulla · Ctrl+Y ripristina<br>Invio o doppio clic chiude il tubo<br>Maiusc = angolo libero · rotella = zoom<br><br><b>Tubi</b><br>Un tubo che finisce su un altro tubo dello stesso tipo crea un T.<br>Trascina i pallini per cambiare le curve; doppio clic su un pallino per toglierlo.</p>`;return}
+  if(!o){el.innerHTML=`<p class="muted">Seleziona un elemento per modificarlo.<br><br><b>Scorciatoie PC</b><br>V seleziona · H mano libera · T tubo · M muro · S testo<br>R ruota · Canc elimina · Ctrl+D duplica<br>Ctrl+Z annulla · Ctrl+Y ripristina<br>Invio o doppio clic chiude il tubo<br>Maiusc = angolo libero · rotella = zoom (in mano libera)<br><br><b>Tubi</b><br>Un tubo che finisce su un altro tubo dello stesso tipo crea un T.<br>Trascina i pallini per cambiare le curve; doppio clic su un pallino per toglierlo.</p>`;return}
   const k=kind(o);let h="";
   if(k==="item"){const d=DEF[o.t];h=`<h4>${esc(d.n)}</h4>`+field("Misura / modello",`<select data-k="size">${opt(d.sz,o.size)}</select>`)
    +(d.el?field("Numero elementi",inp("el",o.el,"number",'min="1" max="60"')):"")+(d.ways?field("Numero vie",inp("ways",o.ways,"number",'min="2" max="16"')):"")
@@ -539,19 +556,21 @@ function pane(){
  }
 }
 function ui(){
- const h=tool==="wall"?(draft?"Clicca gli angoli · torna sul primo punto per chiudere la stanza · doppio clic o Invio per terminare":"Clicca il punto di partenza del muro"):tool==="pipe"?(draft?"Clicca per le curve · doppio clic o Invio per terminare":"Clicca il punto di partenza del tubo (meglio su un attacco)"):place?`Clicca nel disegno per inserire: ${DEF[place].n} · Esc per uscire`:tool==="text"?"Clicca dove vuoi scrivere":st.items.length+st.pipes.length+st.texts.length?"":"Scegli un componente a sinistra, poi collega con il pulsante Tubo";
+ const h=hand?"Mano libera: trascina per spostare il foglio, due dita o rotella per lo zoom":tool==="wall"?(draft?"Clicca gli angoli · torna sul primo punto per chiudere la stanza · doppio clic o Invio per terminare":"Clicca il punto di partenza del muro"):tool==="pipe"?(draft?"Clicca per le curve · doppio clic o Invio per terminare":"Clicca il punto di partenza del tubo (meglio su un attacco)"):place?`Clicca nel disegno per inserire: ${DEF[place].n} · Esc per uscire`:tool==="text"?"Clicca dove vuoi scrivere":st.items.length+st.pipes.length+st.texts.length?"":"Scegli un componente a sinistra, poi collega con il pulsante Tubo";
  $("hint").innerHTML=h?`<span>${esc(h)}</span>`:"";
  $("bUndo").disabled=!hist.length&&!draft;$("bRedo").disabled=!redoStack.length;
  const f=[];const o=sel&&find(sel);
- if(draft)f.push(["fin",tool==="wall"?"✔ Termina muro":"✔ Termina tubo"],["undo","↶ Punto"],["canc","✕ Annulla"]);
+ if(hand)f.push(["unhand","✔ Blocca foglio"]);
+ else if(draft)f.push(["fin",tool==="wall"?"✔ Termina muro":"✔ Termina tubo"],["undo","↶ Punto"],["canc","✕ Annulla"]);
  else if(place||drawing()||tool==="text")f.push(["sel","✔ Fine"]);
  else if(o){if(kind(o)==="item")f.push(["rot","⟳ Ruota"]);f.push(["dup","⧉ Duplica"],["del","🗑 Elimina"]);if(!document.body.classList.contains("showR"))f.push(["props","✎ Proprietà"])}
  $("float").innerHTML=f.map(([a,l])=>`<button data-a="${a}">${l}</button>`).join("");
 }
 function refresh(){render();pane();ui()}
-const acts={props:()=>{tab="prop";panel(true);pane()},fin:finish,undo,canc:()=>{draft=null;render();ui()},sel:()=>setTool("select"),rot:rotate,dup,del,csv,
+const acts={unhand:()=>setHand(false),props:()=>{tab="prop";panel(true);pane()},fin:finish,undo,canc:()=>{draft=null;render();ui()},sel:()=>setTool("select"),rot:rotate,dup,del,csv,
  add(){const n=$("xn").value.trim(),q=+$("xq").value;if(!n||!(q>0))return warn("Scrivi descrizione e quantità.");st.extra.push({n,q,u:$("xu").value});commit()},
  rm(b){st.extra.splice(+b.dataset.i,1);commit()}};
+["gesturestart","gesturechange"].forEach(n=>document.addEventListener(n,e=>e.preventDefault()));
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b)acts[b.dataset.a](b)});
 $("pane").addEventListener("change",e=>{
  const k=e.target.dataset.k;if(!k)return;let v=e.target.type==="checkbox"?e.target.checked:e.target.value;
@@ -584,7 +603,7 @@ function diaChange(){const l=diaList($("pType").value,$("pMat").value);$("pDia")
 $("pType").onchange=()=>{finish();matChange();setTool("pipe")};
 $("wThick").onchange=()=>{finish();setTool("wall")};
 $("pMat").onchange=()=>{finish();diaChange()};$("pDia").onchange=finish;
-$("bUndo").onclick=undo;$("bRedo").onclick=redo;$("bIn").onclick=()=>zoom(1.25);$("bOut").onclick=()=>zoom(.8);$("bFit").onclick=fit;
+$("bUndo").onclick=undo;$("bHand").onclick=()=>setHand(!hand);$("bRedo").onclick=redo;$("bIn").onclick=()=>zoom(1.25);$("bOut").onclick=()=>zoom(.8);$("bFit").onclick=fit;
 function setTouch(on){document.body.classList.toggle("touch",on);$("touch").checked=on;try{localStorage.setItem(KEY+".touch",on?"1":"0")}catch(e){}refresh()}
 $("touch").onchange=e=>setTouch(e.target.checked);
 document.addEventListener("keydown",e=>{
@@ -598,8 +617,8 @@ document.addEventListener("keydown",e=>{
  else if(m)return;
  else if(k==="delete"||k==="backspace"){e.preventDefault();del()}
  else if(k==="enter"){e.preventDefault();finish()}
- else if(k==="escape"){if(draft)finish();else{sel=null;setTool("select")}}
- else if(k==="r")rotate();else if(k==="v")setTool("select");else if(k==="t")setTool("pipe");else if(k==="m")setTool("wall");else if(k==="s")setTool("text");
+ else if(k==="escape"){if(hand)setHand(false);else if(draft)finish();else{sel=null;setTool("select")}}
+ else if(k==="h")setHand(!hand);else if(k==="r")rotate();else if(k==="v")setTool("select");else if(k==="t")setTool("pipe");else if(k==="m")setTool("wall");else if(k==="s")setTool("text");
 });
 window.addEventListener("resize",render);
 
