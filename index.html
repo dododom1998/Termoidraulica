@@ -106,6 +106,8 @@ button,label,select{touch-action:manipulation}
  <select id="lenMode" title="Misure dei tubi scritte sul disegno"><option value="0">Misure tubi: nascoste</option><option value="1">Misure tubi: totale</option><option value="2">Misure tubi: ogni tratto</option></select>
  <button data-tool="quota" title="Q - misura tra due punti">📏 Quota</button>
  <button data-tool="text" title="S">A Testo</button>
+ <button id="bArrow" title="F - inserisce una freccia (poi R per ruotarla)">➜ Freccia</button>
+ <select id="arrowSz" title="Misura della freccia"><option value="freccia1">Piccola</option><option value="freccia2" selected>Media</option><option value="freccia3">Grande</option></select>
  <div class="sep"></div>
  <button id="bUndo" title="Ctrl+Z">↶ Annulla</button>
  <button id="bRedo" title="Ctrl+Y">↷ Ripristina</button>
@@ -210,7 +212,7 @@ const H=[[-20,0],[20,0]];
 const SZ=['1/2"','3/4"','1"','1"1/4','1"1/2','2"','3/8"'];
 const DEF={};
 function def(id,cat,n,w,h,ports,svg,o={}){DEF[id]={id,cat,n,w,h,ports,svg,...o}}
-const GEN="Generazione",VAL="Rubinetti e valvole",CTR="Regolazione",RAD="Riscaldamento",IMP="Impianto e trattamento",SAN="Sanitari ed elettrodomestici",RAC="Accessori",FIT="Raccordi",AER="Aerazione e ventilazione";
+const GEN="Generazione",VAL="Rubinetti e valvole",CTR="Regolazione",RAD="Riscaldamento",IMP="Impianto e trattamento",SAN="Sanitari ed elettrodomestici",RAC="Accessori",FIT="Raccordi",AER="Aerazione e ventilazione",FRE="Frecce";
 
 def("caldaia",GEN,"Caldaia murale",80,100,[[-30,50],[-10,50],[10,50],[30,50],[0,-50]],R(-40,-50,80,100,8)+C(0,-8,18)+P("M0 4C-12-4-3-12 0-20C2-11 12-6 0 4Z",'style="fill:#ffb04d"')+R(-22,22,44,12)+Tx("CALDAIA",-33),{sz:["24 kW","28 kW","30 kW","35 kW"]});
 def("caldaiab",GEN,"Caldaia a basamento",90,110,[[-30,55],[-10,55],[10,55],[30,55],[0,-55]],R(-45,-55,90,110,4)+R(-30,-5,60,45)+P("M0 32C-14 22-4 12 0 3C3 14 14 20 0 32Z",'style="fill:#ffb04d"')+Tx("CALDAIA",-28),{sz:["35 kW","50 kW","80 kW","100 kW"]});
@@ -273,6 +275,9 @@ sani("lavatrice","Lavatrice",50,60,R(-25,-30,50,60,5)+C(0,6,16)+Tx("LAV",-16,10)
 sani("lavast","Lavastoviglie",50,60,R(-25,-30,50,60,5)+L("M-25-14H25")+Tx("LVST",12),["Attacco standard"]);
 def("grigliaaer",AER,"Griglia di aerazione",44,30,[],R(-22,-15,44,30,2)+L("M-15-8L15-4M-15-1L15 3M-15 6L15 10"),{sz:["15x15 cm","20x20 cm","30x30 cm","40x40 cm","Ø100 mm","Ø150 mm"]});
 def("grigliavent",AER,"Griglia di ventilazione",44,30,[],R(-22,-15,44,30,2)+L("M-12-10V10M-4-10V10M4-10V10M12-10V10M-18-4H18M-18 4H18"),{sz:["100 cm²","150 cm²","200 cm²","300 cm²","400 cm²"]});
+/* frecce di indicazione: nessun materiale, 3 misure gia pronte (si ruotano con R o dal pannello) */
+const freccia=(id,n,len)=>{const x=len/2,hd=Math.min(14,len/3);def(id,FRE,n,len,24,[],`<path d="M${-x} 0H${x-hd+3}" fill="none" stroke="#d62828" stroke-width="3.5" stroke-linecap="round"/><path d="M${x} 0L${x-hd} -7V7Z" fill="#d62828" stroke="#d62828" stroke-width="2" stroke-linejoin="round"/>`,{sz:[""],deco:1})};
+freccia("freccia1","Freccia piccola",40);freccia("freccia2","Freccia media",80);freccia("freccia3","Freccia grande",140);
 def("cucina",SAN,"Piano cottura gas",70,50,[[0,40]],L("M0 25V40")+R(-35,-25,70,50,6)+C(-17,-10,8)+C(17,-10,8)+C(-17,11,8)+C(17,11,8),{sz:["4 fuochi","5 fuochi"]});
 
 const tubes=(ds,w=9)=>ds.map(d=>`<path d="${d}" fill="none" stroke="#1c2733" stroke-width="${w}" stroke-linejoin="round"/>`).join("")+ds.map(d=>`<path d="${d}" fill="none" stroke="#e8edf3" stroke-width="${w-4}" stroke-linejoin="round"/>`).join("");
@@ -465,7 +470,7 @@ function valveFit(){ /* valvole montate sul tubo: servono 2 raccordi ciascuna */
 function materials(net){
  const map=new Map();
  const add=(cat,n,det,q,u="pz")=>{const k=cat+"|"+n+"|"+det+"|"+u;const r=map.get(k)||{cat,n,det,q:0,u};r.q+=q;map.set(k,r)};
- for(const it of st.items){const d=DEF[it.t];let det=it.size||"";if(d.el)det+=` - ${it.el} elementi`;if(d.ways)det+=` - ${it.ways} vie`;if(d.fit&&it.mat)det+=` · ${it.mat}`;if(it.note)det+=` - ${it.note}`;add(d.cat,d.n,det,1)}
+ for(const it of st.items){const d=DEF[it.t];if(d.deco)continue;let det=it.size||"";if(d.el)det+=` - ${it.el} elementi`;if(d.ways)det+=` - ${it.ways} vie`;if(d.fit&&it.mat)det+=` · ${it.mat}`;if(it.note)det+=` - ${it.note}`;add(d.cat,d.n,det,1)}
  for(const pp of st.pipes.filter(o=>!isWall(o)))add("Tubazioni",PIPES[pp.type].tape?"Nastro segnaletico":`Tubo ${PIPES[pp.type].n.toLowerCase()}`,`${pp.mat} ${pp.dia}`,meters(pp),"m");
  for(const j of joints())add(AUTO,j.k,j.d,1);
  for(const f of st.cfg.autoRac?valveFit():[])add(AUTO,f.k,f.d,2);
@@ -488,8 +493,8 @@ function pipeSvg(pp){const t=PIPES[pp.type];if(t.wall)return`<path d="M${pp.pts.
 function itemSvg(it){
  const d=itemDef(it),r=it.r||0,a=r*Math.PI/180,hh=Math.abs(d.w/2*Math.sin(a))+Math.abs(d.h/2*Math.cos(a));
  const mode=st.cfg.nameMode,lines=[];
- if(mode)lines.push([d.n,1]);
- if(mode===2){const det=[it.size,d.el?`${it.el} el.`:"",d.ways?`${it.ways} vie`:"",d.fit&&it.mat?it.mat:""].filter(Boolean).join(" · ");if(det)lines.push([det,0])}
+ if(mode&&!d.deco)lines.push([d.n,1]);
+ if(mode===2&&!d.deco){const det=[it.size,d.el?`${it.el} el.`:"",d.ways?`${it.ways} vie`:"",d.fit&&it.mat?it.mat:""].filter(Boolean).join(" · ");if(det)lines.push([det,0])}
  else if(!mode&&it.t==="termosifone")lines.push([`${it.el} el.`,0]);
  if(it.label&&it.label!==d.n)lines.push([it.label,1]);
  const cap=lines.map(([t,b],i)=>txt(it.x,it.y+hh+15+i*13,t,b?11:10,b?"#1c2733":"#4b5866",`text-anchor="middle"${b?' font-weight="bold"':""}`)).join("");
@@ -589,6 +594,7 @@ function setTool(t,comp){
  setHand(false);finish();tool=t;place=comp||null;if(t!=="select")sel=null;mouse=null;
  document.querySelectorAll("[data-tool]").forEach(b=>b.classList.toggle("on",b.dataset.tool===t));
  document.querySelectorAll(".item").forEach(b=>b.classList.toggle("on",b.dataset.c===place));
+ $("bArrow").classList.toggle("on",!!place&&!!DEF[place]&&place.startsWith("freccia"));
  refresh();
 }
 function finish(){
@@ -787,6 +793,8 @@ $("wThick").onchange=()=>{finish();setTool("wall")};
 $("pMat").onchange=()=>{finish();diaChange()};$("pDia").onchange=finish;
 $("nameMode").onchange=e=>{st.cfg.nameMode=+e.target.value;commit()};
 $("lenMode").onchange=e=>{st.cfg.lenMode=+e.target.value;commit()};
+$("bArrow").onclick=()=>setTool("place",$("arrowSz").value);
+$("arrowSz").onchange=()=>setTool("place",$("arrowSz").value);
 $("bUndo").onclick=undo;$("bHand").onclick=()=>setHand(!hand);$("bRedo").onclick=redo;$("bIn").onclick=()=>zoom(1.25);$("bOut").onclick=()=>zoom(.8);$("bFit").onclick=fit;
 function setTouch(on){document.body.classList.toggle("touch",on);$("touch").checked=on;try{localStorage.setItem(KEY+".touch",on?"1":"0")}catch(e){}refresh()}
 $("touch").onchange=e=>setTouch(e.target.checked);
@@ -804,7 +812,7 @@ document.addEventListener("keydown",e=>{
  else if(k==="delete"||k==="backspace"){e.preventDefault();del()}
  else if(k==="enter"){e.preventDefault();finish()}
  else if(k==="escape"){if(hand)setHand(false);else if(draft)finish();else{sel=null;setTool("select")}}
- else if(k==="h")setHand(!hand);else if(k==="r")rotate();else if(k==="v")setTool("select");else if(k==="t")setTool("pipe");else if(k==="m")setTool("wall");else if(k==="q")setTool("quota");else if(k==="s")setTool("text");
+ else if(k==="h")setHand(!hand);else if(k==="r")rotate();else if(k==="f")setTool("place",$("arrowSz").value);else if(k==="v")setTool("select");else if(k==="t")setTool("pipe");else if(k==="m")setTool("wall");else if(k==="q")setTool("quota");else if(k==="s")setTool("text");
 });
 window.addEventListener("resize",render);
 
