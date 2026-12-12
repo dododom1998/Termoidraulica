@@ -18,6 +18,13 @@ button:disabled{opacity:.4;cursor:default}
 select,input{height:var(--h);padding:0 8px}
 textarea{padding:8px;resize:vertical}
 #top{display:flex;gap:6px;padding:7px;background:var(--p);border-bottom:1px solid var(--b);flex-wrap:wrap;align-items:center;max-height:45vh;overflow:auto}
+#top{align-items:center;gap:6px 0;padding:6px 4px}
+.grp{display:flex;flex-direction:column;gap:3px;padding:0 9px;border-right:1px solid var(--b)}
+.grp.last{border-right:0}
+.gl{display:none;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#7b8794;line-height:1}
+.gr{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#pType{width:140px}#pMat{width:105px}#pDia{width:80px}#angle{width:108px}#wThick{width:84px}#arrowSz{width:92px}#nameMode,#lenMode{width:200px}
+#top>.only-narrow{align-self:center;margin:0 6px}
 .sep{width:1px;align-self:stretch;background:var(--b);margin:0 3px}
 .chk{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:var(--h)}
 .chk input{width:18px;height:18px}
@@ -91,39 +98,18 @@ button,label,select{touch-action:manipulation}
 <body>
 <div id="top">
  <button class="only-narrow" id="bLeft">☰ Componenti</button>
- <button data-tool="select" title="V">↖ Seleziona</button>
- <button id="bHand" title="H - sposta il foglio">✋ Mano libera</button>
- <button data-tool="pipe" title="T">╱ Tubo</button>
- <select id="pType" title="Tipo di tubazione"></select>
- <select id="pMat" title="Materiale"></select>
- <select id="pDia" title="Diametro"></select>
- <select id="angle" title="Angoli consentiti (Maiusc = libero)">
+ <div class="grp"><div class="gl">Strumenti</div><div class="gr"><button data-tool="select" title="V">↖ Seleziona</button><button id="bHand" title="H - sposta il foglio">✋ Mano libera</button></div></div>
+ <div class="grp"><div class="gl">Tubazioni</div><div class="gr"><button data-tool="pipe" title="T">╱ Tubo</button><select id="pType" title="Tipo di tubazione"></select><select id="pMat" title="Materiale"></select><select id="pDia" title="Diametro"></select><select id="angle" title="Angoli consentiti (Maiusc = libero)">
   <option value="90">Angoli 90°</option><option value="45" selected>Angoli 45°</option><option value="15">Angoli 15°</option><option value="0">Angolo libero</option>
- </select>
- <button data-tool="wall" title="M">▭ Muro</button>
- <select id="wThick" title="Spessore del muro"><option>Sottile</option><option selected>Medio</option><option>Spesso</option></select>
- <select id="nameMode" title="Scritte sotto ogni componente"><option value="0">Etichette: nessuna</option><option value="1">Etichette: nome</option><option value="2">Etichette: nome e misura</option></select>
- <select id="lenMode" title="Misure dei tubi scritte sul disegno"><option value="0">Misure tubi: nascoste</option><option value="1">Misure tubi: totale</option><option value="2">Misure tubi: ogni tratto</option></select>
- <button data-tool="quota" title="Q - misura tra due punti">📏 Quota</button>
- <button data-tool="text" title="S">A Testo</button>
- <button id="bArrow" title="F - inserisce una freccia (poi R per ruotarla)">➜ Freccia</button>
- <select id="arrowSz" title="Misura della freccia"><option value="freccia1">Piccola</option><option value="freccia2" selected>Media</option><option value="freccia3">Grande</option></select>
- <div class="sep"></div>
- <button id="bUndo" title="Ctrl+Z">↶ Annulla</button>
- <button id="bRedo" title="Ctrl+Y">↷ Ripristina</button>
- <div class="sep"></div>
- <button id="bOut">−</button><button id="bFit">Adatta</button><button id="bIn">+</button>
- <div class="sep"></div>
- <button id="bPng">⬇ Foto PNG</button>
- <button id="bPdf">⬇ PDF</button>
- <button id="bModDoc" title="Modulo materiali in Word (colonne Componente e Quantità compilate)">📘 Modulo Word</button>
- <button id="bArch" title="I tuoi lavori salvati nel programma">🗂 Archivio</button><span id="aTag"></span>
- <button id="bSave" title="Scarica il progetto come file (copia di sicurezza)">💾 Salva progetto</button>
- <button id="bOpen">📂 Apri</button>
- <button id="bNew">Nuovo</button>
+ </select></div></div>
+ <div class="grp"><div class="gl">Muri</div><div class="gr"><button data-tool="wall" title="M">▭ Muro</button><select id="wThick" title="Spessore del muro"><option>Sottile</option><option selected>Medio</option><option>Spesso</option></select></div></div>
+ <div class="grp"><div class="gl">Annotazioni</div><div class="gr"><button data-tool="quota" title="Q - misura tra due punti">📏 Quota</button><button data-tool="text" title="S">A Testo</button><button id="bArrow" title="F - inserisce una freccia (poi R per ruotarla)">➜ Freccia</button><select id="arrowSz" title="Misura della freccia"><option value="freccia1">Piccola</option><option value="freccia2" selected>Media</option><option value="freccia3">Grande</option></select></div></div>
+ <div class="grp"><div class="gl">Vista</div><div class="gr"><select id="nameMode" title="Scritte sotto ogni componente"><option value="0">Etichette: nessuna</option><option value="1">Etichette: nome</option><option value="2">Etichette: nome e misura</option></select><select id="lenMode" title="Misure dei tubi scritte sul disegno"><option value="0">Misure tubi: nascoste</option><option value="1">Misure tubi: totale</option><option value="2">Misure tubi: ogni tratto</option></select><button id="bOut">−</button><button id="bFit">Adatta</button><button id="bIn">+</button></div></div>
+ <div class="grp"><div class="gl">Modifica</div><div class="gr"><button id="bUndo" title="Ctrl+Z">↶ Annulla</button><button id="bRedo" title="Ctrl+Y">↷ Ripristina</button></div></div>
+ <div class="grp"><div class="gl">Esporta</div><div class="gr"><button id="bPng">⬇ Foto PNG</button><button id="bPdf">⬇ PDF</button><button id="bModDoc" title="Modulo materiali in Word (colonne Componente e Quantità compilate)">📘 Modulo Word</button></div></div>
+ <div class="grp"><div class="gl">Progetto</div><div class="gr"><button id="bArch" title="I tuoi lavori salvati nel programma">🗂 Archivio</button><span id="aTag"></span><button id="bSave" title="Scarica il progetto come file (copia di sicurezza)">💾 Salva progetto</button><button id="bOpen">📂 Apri</button><button id="bNew">Nuovo</button></div></div>
+ <div class="grp last"><div class="gl">Schermo</div><div class="gr"><label class="chk"><input type="checkbox" id="touch"> Modalità tablet</label><button id="bRight" title="Apri o chiudi il pannello di destra">▤ Pannello</button></div></div>
  <input type="file" id="file" accept=".json,application/json" hidden>
- <label class="chk"><input type="checkbox" id="touch"> Modalità tablet</label>
- <button id="bRight" title="Apri o chiudi il pannello di destra">▤ Pannello</button>
 </div>
 <div id="main">
  <aside id="left"><button id="bNewComp" title="Crea un tuo componente e tienilo nel menu" style="width:100%;margin-bottom:6px">➕ Nuovo componente</button><input id="search" placeholder="Cerca componente…"><div id="palette"></div></aside>
@@ -276,7 +262,7 @@ sani("lavast","Lavastoviglie",50,60,R(-25,-30,50,60,5)+L("M-25-14H25")+Tx("LVST"
 def("grigliaaer",AER,"Griglia di aerazione",44,30,[],R(-22,-15,44,30,2)+L("M-15-8L15-4M-15-1L15 3M-15 6L15 10"),{sz:["15x15 cm","20x20 cm","30x30 cm","40x40 cm","Ø100 mm","Ø150 mm"]});
 def("grigliavent",AER,"Griglia di ventilazione",44,30,[],R(-22,-15,44,30,2)+L("M-12-10V10M-4-10V10M4-10V10M12-10V10M-18-4H18M-18 4H18"),{sz:["100 cm²","150 cm²","200 cm²","300 cm²","400 cm²"]});
 /* frecce di indicazione: nessun materiale, 3 misure gia pronte (si ruotano con R o dal pannello) */
-const freccia=(id,n,len)=>{const x=len/2,hd=Math.min(14,len/3);def(id,FRE,n,len,24,[],`<path d="M${-x} 0H${x-hd+3}" fill="none" stroke="#d62828" stroke-width="3.5" stroke-linecap="round"/><path d="M${x} 0L${x-hd} -7V7Z" fill="#d62828" stroke="#d62828" stroke-width="2" stroke-linejoin="round"/>`,{sz:[""],deco:1})};
+const freccia=(id,n,len)=>{const x=len/2,hd=Math.min(14,len/3);def(id,FRE,n,len,24,[],`<path d="M${-x} 0H${x-hd+3}" fill="none" stroke="#1c2733" stroke-width="3.5" stroke-linecap="round"/><path d="M${x} 0L${x-hd} -7V7Z" fill="#1c2733" stroke="#1c2733" stroke-width="2" stroke-linejoin="round"/>`,{sz:[""],deco:1})};
 freccia("freccia1","Freccia piccola",40);freccia("freccia2","Freccia media",80);freccia("freccia3","Freccia grande",140);
 def("cucina",SAN,"Piano cottura gas",70,50,[[0,40]],L("M0 25V40")+R(-35,-25,70,50,6)+C(-17,-10,8)+C(17,-10,8)+C(-17,11,8)+C(17,11,8),{sz:["4 fuochi","5 fuochi"]});
 
