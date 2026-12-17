@@ -262,7 +262,8 @@ sani("lavast","Lavastoviglie",50,60,R(-25,-30,50,60,5)+L("M-25-14H25")+Tx("LVST"
 def("grigliaaer",AER,"Griglia di aerazione",44,30,[],R(-22,-15,44,30,2)+L("M-15-8L15-4M-15-1L15 3M-15 6L15 10"),{sz:["15x15 cm","20x20 cm","30x30 cm","40x40 cm","Ø100 mm","Ø150 mm"]});
 def("grigliavent",AER,"Griglia di ventilazione",44,30,[],R(-22,-15,44,30,2)+L("M-12-10V10M-4-10V10M4-10V10M12-10V10M-18-4H18M-18 4H18"),{sz:["100 cm²","150 cm²","200 cm²","300 cm²","400 cm²"]});
 /* frecce di indicazione: nessun materiale, 3 misure gia pronte (si ruotano con R o dal pannello) */
-const freccia=(id,n,len)=>{const x=len/2,hd=Math.min(14,len/3);def(id,FRE,n,len,24,[],`<path d="M${-x} 0H${x-hd+3}" fill="none" stroke="#1c2733" stroke-width="3.5" stroke-linecap="round"/><path d="M${x} 0L${x-hd} -7V7Z" fill="#1c2733" stroke="#1c2733" stroke-width="2" stroke-linejoin="round"/>`,{sz:[""],deco:1})};
+const arrowSvg=(len,th=3.5)=>{const x=len/2,hd=Math.min(len*.6,10+th*1.6),hw=hd*.5;return`<path d="M${-x} 0H${x-hd+3}" fill="none" stroke="#1c2733" stroke-width="${th}" stroke-linecap="round"/><path d="M${x} 0L${x-hd} ${-hw}V${hw}Z" fill="#1c2733" stroke="#1c2733" stroke-width="2" stroke-linejoin="round"/>`};
+const freccia=(id,n,len)=>def(id,FRE,n,len,24,[],arrowSvg(len),{sz:[""],deco:1});
 freccia("freccia1","Freccia piccola",40);freccia("freccia2","Freccia media",80);freccia("freccia3","Freccia grande",140);
 def("cucina",SAN,"Piano cottura gas",70,50,[[0,40]],L("M0 25V40")+R(-35,-25,70,50,6)+C(-17,-10,8)+C(17,-10,8)+C(-17,11,8)+C(17,11,8),{sz:["4 fuochi","5 fuochi"]});
 
@@ -379,7 +380,7 @@ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const same=(a,b)=>dist(a,b)<1.5;
 const touch=()=>document.body.classList.contains("touch");
 const tol=()=>(touch()?22:11)/view.k;
-function itemDef(it){const d=DEF[it.t];if(it.t==="collettore"){const m=manifold(Math.min(16,Math.max(2,+it.ways||6)));return{...d,w:m.w,ports:m.pts,svg:m.s}}return d}
+function itemDef(it){const d=DEF[it.t];if(d.deco){const L=Math.min(2000,Math.max(10,+it.len||d.w)),T=Math.min(20,Math.max(1,+it.th||3.5));return{...d,w:L,h:Math.max(24,T+18),svg:arrowSvg(L,T)}}if(it.t==="collettore"){const m=manifold(Math.min(16,Math.max(2,+it.ways||6)));return{...d,w:m.w,ports:m.pts,svg:m.s}}return d}
 function rot(p,a){const r=a*Math.PI/180,c=Math.cos(r),s=Math.sin(r);return[p[0]*c-p[1]*s,p[0]*s+p[1]*c]}
 const ports=it=>itemDef(it).ports.map(p=>{const q=rot(p,it.r||0);return[Math.round((it.x+q[0])*100)/100,Math.round((it.y+q[1])*100)/100]});
 function nearSeg(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;if(!l)return{d:dist(p,a),q:a,t:0};const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)),q=[a[0]+t*dx,a[1]+t*dy];return{d:dist(p,q),q,t}}
@@ -512,6 +513,15 @@ function qHandle(o,p){
  if(drag.h==="o"){const g=quoteGeo({a:o.a,b:o.b,off:0});o.off=Math.round(((p[0]-o.a[0])*g.n[0]+(p[1]-o.a[1])*g.n[1])/5)*5;return}
  o[drag.h]=quotaSnap(p,true).p.slice();
 }
+function arrowHandle(o,p,shift){ /* trascinando una estremita l'altra resta ferma: si allunga, accorcia e gira a piacere */
+ const O=drag.orig,L0=Math.max(10,+O.len||DEF[O.t].w),a0=(O.r||0)*Math.PI/180,c=Math.cos(a0),sn=Math.sin(a0);
+ const tip=[O.x+c*L0/2,O.y+sn*L0/2],tail=[O.x-c*L0/2,O.y-sn*L0/2],tipH=drag.h==="tip",F=tipH?tail:tip;
+ let dx=p[0]-F[0],dy=p[1]-F[1];if(!tipH){dx=-dx;dy=-dy}
+ let ang=Math.atan2(dy,dx)*180/Math.PI;if(shift)ang=Math.round(ang/15)*15;
+ const len=Math.max(10,Math.hypot(dx,dy)),ar=ang*Math.PI/180,v=[Math.cos(ar)*len,Math.sin(ar)*len];
+ const A=tipH?F:[F[0]-v[0],F[1]-v[1]],B=tipH?[F[0]+v[0],F[1]+v[1]]:F;
+ o.x=Math.round((A[0]+B[0])*50)/100;o.y=Math.round((A[1]+B[1])*50)/100;o.len=Math.round(len*10)/10;o.r=Math.round((((ang%360)+360)%360)*10)/10;
+}
 function drawingSvg(){
  let s=[...st.pipes].sort((a,b)=>isWall(b)-isWall(a)).map(pp=>`<g data-id="${pp.id}">${pipeSvg(pp)}<path d="${pathD(pp.pts)}" fill="none" stroke="transparent" stroke-width="${Math.max(touch()?28:14,isWall(pp)?WALLS[pp.dia]||18:0)}" data-ui="1"/></g>`).join("");
  const js=joints();
@@ -550,6 +560,8 @@ function overlay(){
     +[["a",o.a],["b",o.b]].map(([h,q])=>`<circle data-q="${h}" cx="${q[0]}" cy="${q[1]}" r="${hr}" fill="#fff" stroke="#0b66c3" stroke-width="${2/k}"/>`).join("");
   }else{
    const el=$("content").querySelector(`[data-id="${o.id}"]`);
+   if(kind(o)==="item"&&DEF[o.t].deco){const d=itemDef(o),a=rot([d.w/2,0],o.r||0);
+    s+=[["tail",[o.x-a[0],o.y-a[1]]],["tip",[o.x+a[0],o.y+a[1]]]].map(([h,q])=>`<circle data-ar="${h}" cx="${q[0]}" cy="${q[1]}" r="${hr}" fill="#fff" stroke="#0b66c3" stroke-width="${2/k}"/>`).join("")}
    if(el){const b=el.getBBox();s+=`<rect x="${b.x-6}" y="${b.y-6}" width="${b.width+12}" height="${b.height+12}" fill="none" stroke="#0b66c3" stroke-width="${1.5/k}" stroke-dasharray="${6/k}" pointer-events="none"/>`}
   }
  }
@@ -629,6 +641,8 @@ svg.addEventListener("pointerdown",e=>{
  const v=e.target.getAttribute("data-v"),mid=e.target.getAttribute("data-mid");
  const cur=sel&&find(sel);
  const qh=e.target.getAttribute("data-q");
+ const ah=e.target.getAttribute("data-ar");
+ if(cur&&cur.t&&ah){drag.mode="ah";drag.h=ah;drag.orig=clone(cur);return}
  if(cur&&cur.a&&qh){drag.mode="qh";drag.h=qh;drag.orig=clone(cur);return}
  if(cur&&v!==null){drag.mode="vertex";drag.i=+v;const now=Date.now();if(now-lastTap<350&&cur.pts.length>2){cur.pts.splice(+v,1);drag=null;commit()}lastTap=now;return}
  if(cur&&mid!==null){cur.pts.splice(+mid,0,p.slice());drag.mode="vertex";drag.i=+mid;drag.moved=true;render();return}
@@ -653,6 +667,7 @@ svg.addEventListener("pointermove",e=>{
   if(drag.mode==="pan"){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;render();return}
   const o=find(sel);if(!o)return;
   if(drag.mode==="qh"){qHandle(o,p);render();return}
+  if(drag.mode==="ah"){arrowHandle(o,p,e.shiftKey);render();return}
   if(drag.mode==="vertex"){
    const keep=o.pts;const others=st.pipes;st.pipes=others.filter(x=>x!==o);const s=snap(p,null,true,isWall(o));st.pipes=others;keep[drag.i]=s.p.slice();
   }else{
@@ -698,7 +713,7 @@ function pane(){
   const k=kind(o);let h="";
   if(k==="item"){const d=DEF[o.t];h=`<h4>${esc(d.n)}</h4>`+(d.sz.length===1&&!d.sz[0]?"":field("Misura / modello",`<select data-k="size">${opt(d.sz,o.size)}</select>`))+(d.fit&&!d.nomat?field("Materiale",`<select data-k="mat">${opt(FITMAT,o.mat||FITMAT[0])}</select>`):"")
    +(d.el?field("Numero elementi",inp("el",o.el,"number",'min="1" max="60"')):"")+(d.ways?field("Numero vie",inp("ways",o.ways,"number",'min="2" max="16"')):"")
-   +field("Scritta sotto il simbolo",inp("label",o.label,"text",'placeholder="es. Bagno"'))+field("Nota per l'acquisto (marca, codice…)",inp("note",o.note))+field("Rotazione (gradi)",inp("r",o.r,"number",'step="15"'))}
+   +field("Scritta sotto il simbolo",inp("label",o.label,"text",'placeholder="es. Bagno"'))+field("Nota per l'acquisto (marca, codice…)",inp("note",o.note))+field("Rotazione (gradi)",inp("r",Math.round((o.r||0)*10)/10,"number",'step="15"'))+(d.deco?field("Lunghezza",inp("len",Math.round(o.len||d.w),"number",'min="10" max="2000" step="10"'))+field("Spessore",inp("th",o.th||3.5,"number",'min="1" max="20" step="0.5"'))+'<p class="muted">Trascina i pallini alle estremità per allungare o girare la freccia (Maiusc = angoli a 15°).</p>':"")}
   else if(k==="pipe"&&isWall(o)){h=`<h4>Muro</h4>`+field("Spessore",`<select data-k="dia">${opt(Object.keys(WALLS),o.dia)}</select>`)}
   else if(k==="pipe"){h=`<h4>Tubazione</h4>`+field("Tipo",`<select data-k="type">${Object.entries(PIPES).filter(([,t])=>!t.wall).map(([v,t])=>`<option value="${v}" ${v===o.type?"selected":""}>${t.n}</option>`).join("")}</select>`)
    +field("Materiale",`<select data-k="mat">${opt(PIPES[o.type].m,o.mat)}</select>`)+field("Diametro",`<select data-k="dia">${opt(diaList(o.type,o.mat),o.dia)}</select>`)
@@ -726,7 +741,8 @@ function ui(){
  $("lenMode").value=st.cfg.lenMode;
  $("aTag").textContent=archId?"● "+archName:"";
  const h=hand?"Mano libera: trascina per spostare il foglio, due dita o rotella per lo zoom":tool==="quota"?(qd?"Clicca il secondo punto della misura · Maiusc = angolo libero":"Clicca il primo punto della misura (si aggancia ad attacchi, tubi e muri)"):tool==="wall"?(draft?"Clicca gli angoli · torna sul primo punto per chiudere la stanza · doppio clic o Invio per terminare":"Clicca il punto di partenza del muro"):tool==="pipe"?(draft?"Clicca per le curve · doppio clic o Invio per terminare":"Clicca il punto di partenza del tubo (meglio su un attacco)"):place?`Clicca nel disegno per inserire: ${DEF[place].n} · Esc per uscire`:tool==="text"?"Clicca dove vuoi scrivere":st.items.length+st.pipes.length+st.texts.length?"":"Scegli un componente a sinistra, poi collega con il pulsante Tubo";
- $("hint").innerHTML=h?`<span>${esc(h)}</span>`:"";
+ const o0=sel&&find(sel),h2=h||(o0&&o0.t&&DEF[o0.t]&&DEF[o0.t].deco?"Freccia: trascina i pallini alle estremità per allungarla o girarla · Maiusc = angoli a 15°":"");
+ $("hint").innerHTML=h2?`<span>${esc(h2)}</span>`:"";
  $("bUndo").disabled=!hist.length&&!draft;$("bRedo").disabled=!redoStack.length;
  const f=[];const o=sel&&find(sel);
  if(hand)f.push(["unhand","✔ Blocca foglio"]);
@@ -747,7 +763,7 @@ $("pane").addEventListener("change",e=>{
  if(k.includes(".")){const [a,b]=k.split(".");if(b==="scale")v=+v>0?+v:0.2;if(b==="waste")v=Math.max(0,+v||0);st[a][b]=v}
  else{const o=find(sel);if(!o)return;
   if(["el","ways"].includes(k))v=Math.max(k==="ways"?2:1,Math.min(k==="ways"?16:60,Math.round(+v)||1));
-  if(k==="off")v=+v||0;if(k==="r")v=((+v||0)%360+360)%360;if(k==="size"&&o.s!==undefined)v=Math.max(8,Math.min(80,+v||16));
+  if(k==="off")v=+v||0;if(k==="len")v=Math.min(2000,Math.max(10,+v||10));if(k==="th")v=Math.min(20,Math.max(1,+v||3.5));if(k==="r")v=((+v||0)%360+360)%360;if(k==="size"&&o.s!==undefined)v=Math.max(8,Math.min(80,+v||16));
   o[k]=v;
   if(k==="type"&&!PIPES[v].m.includes(o.mat))o.mat=PIPES[v].m[0];
   if((k==="type"||k==="mat")&&!diaList(o.type,o.mat).includes(o.dia))o.dia=diaList(o.type,o.mat)[Math.min(1,diaList(o.type,o.mat).length-1)];
@@ -810,7 +826,7 @@ function valid(d){
  if(d&&Array.isArray(d.custom))for(const c of d.custom.slice(0,60))try{addCustomFromFile(c)}catch(e){}
  const num=Number.isFinite,id=o=>/^[iptq]\d+$/.test(o.id);
  if(!d||!["items","pipes","texts","extra"].every(k=>Array.isArray(d[k])))throw 0;
- if(!d.items.every(o=>id(o)&&has(DEF,o.t)&&num(o.x)&&num(o.y)&&num(o.r||0)))throw 0;
+ if(!d.items.every(o=>id(o)&&has(DEF,o.t)&&num(o.x)&&num(o.y)&&num(o.r||0)&&num(+(o.len||0))&&num(+(o.th||0))))throw 0;
  if(!d.pipes.every(o=>id(o)&&PIPES[o.type]&&o.pts.length>1&&o.pts.every(p=>num(p[0])&&num(p[1]))))throw 0;
  if(!d.texts.every(o=>id(o)&&num(o.x)&&num(o.y)&&num(+o.size)&&/^#[0-9a-f]{6}$/i.test(o.color)))throw 0;
  if(d.quotes!==undefined&&(!Array.isArray(d.quotes)||!d.quotes.every(o=>id(o)&&Array.isArray(o.a)&&Array.isArray(o.b)&&o.a.length===2&&o.b.length===2&&[...o.a,...o.b,+(o.off||0)].every(num))))throw 0;
